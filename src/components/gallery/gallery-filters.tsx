@@ -4,12 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Search, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getCategoryLabelEs } from "@/lib/astro/coordinates";
+import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
 import type { CatalogSearchItemDto } from "@/lib/schemas/catalog";
-import {
-  PHOTO_CATEGORIES,
-  type PhotoCategory,
-  type PublishedPhotoFacetsDto,
-  type PublishedPhotosQuery,
+import type {
+  PhotoCategory,
+  PublishedPhotoFacetsDto,
+  PublishedPhotosQuery,
 } from "@/lib/schemas/photos";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ export type GalleryActiveFilters = Partial<
 >;
 
 export interface GalleryFiltersProps {
+  readonly realm: CelestialCategoryId;
   readonly facets: PublishedPhotoFacetsDto;
   readonly filters: GalleryActiveFilters;
   readonly totalVisible: number;
@@ -25,12 +26,20 @@ export interface GalleryFiltersProps {
   readonly onFiltersChange: (nextFilters: GalleryActiveFilters) => void;
 }
 
+const DEEP_SKY_CATEGORIES: readonly Exclude<PhotoCategory, "planetaria">[] = [
+  "cielo-profundo",
+  "galaxias",
+  "nebulosas",
+  "cumulos",
+];
+
 const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * Interactive category chips, constellation selector, and OpenNGC-backed search bar.
+ * Realm-isolated filters (`planetaria` vs `cielo-profundo`) with OpenNGC catalog autocomplete for deep sky.
  */
 export function GalleryFilters({
+  realm,
   facets,
   filters,
   totalVisible,
@@ -49,12 +58,17 @@ export function GalleryFilters({
   const [suggestions, setSuggestions] = useState<CatalogSearchItemDto[]>([]);
   const [isSuggestOpen, setIsSuggestOpen] = useState(false);
 
+  const isDeepSky = realm === "cielo-profundo";
   const searchValue =
     editedSearch && editedSearch.baseQuery === filters.query
       ? editedSearch.text
       : (filters.query ?? "");
 
   useEffect(() => {
+    if (!isDeepSky) {
+      return undefined;
+    }
+
     const trimmed = searchValue.trim();
     if (trimmed.length < 2) {
       return undefined;
@@ -83,7 +97,7 @@ export function GalleryFilters({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [searchValue]);
+  }, [isDeepSky, searchValue]);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -95,18 +109,32 @@ export function GalleryFilters({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
 
-  const hasActiveFilters = Boolean(filters.category || filters.constellation || filters.query);
+  const activeCategory: PhotoCategory = isDeepSky
+    ? filters.category && filters.category !== "planetaria"
+      ? filters.category
+      : "cielo-profundo"
+    : "planetaria";
 
-  function handleSelectCategory(category?: PhotoCategory) {
+  const hasActiveFilters = Boolean(
+    (isDeepSky && activeCategory !== "cielo-profundo") || filters.constellation || filters.query,
+  );
+
+  const showConstellationSelect =
+    isDeepSky || facets.constellations.length > 1 || Boolean(filters.constellation);
+
+  function handleSelectDeepSkyCategory(category: Exclude<PhotoCategory, "planetaria">) {
+    const nextCategory =
+      category === activeCategory && category !== "cielo-profundo" ? "cielo-profundo" : category;
     onFiltersChange({
       ...filters,
-      category: category === filters.category ? undefined : category,
+      category: nextCategory,
     });
   }
 
   function handleConstellationChange(value: string) {
     onFiltersChange({
       ...filters,
+      category: activeCategory,
       constellation: value || undefined,
     });
   }
@@ -118,6 +146,7 @@ export function GalleryFilters({
     const trimmed = searchValue.trim();
     onFiltersChange({
       ...filters,
+      category: activeCategory,
       query: trimmed || undefined,
     });
   }
@@ -129,6 +158,7 @@ export function GalleryFilters({
     setIsSuggestOpen(false);
     onFiltersChange({
       ...filters,
+      category: activeCategory,
       query: term,
     });
   }
@@ -137,54 +167,51 @@ export function GalleryFilters({
     setEditedSearch(null);
     setSuggestions([]);
     setIsSuggestOpen(false);
-    onFiltersChange({});
+    onFiltersChange({ category: isDeepSky ? "cielo-profundo" : "planetaria" });
   }
 
   return (
     <section
-      aria-label="Filtros de exploración celeste"
-      className="border-border/80 bg-card/75 rounded-2xl border p-4 sm:p-5"
+      aria-label={isDeepSky ? "Filtros de cielo profundo" : "Filtros de observación planetaria"}
+      className="border-border/80 bg-card/70 rounded-2xl border p-4 backdrop-blur-xl sm:p-5"
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label="Tipo de objeto"
-          >
-            <button
-              type="button"
-              aria-pressed={!filters.category}
-              onClick={() => handleSelectCategory(undefined)}
-              className={cn(
-                "min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150",
-                !filters.category
-                  ? "border-primary/60 bg-primary/15 text-primary"
-                  : "border-border/70 bg-background/50 text-muted-foreground hover:text-foreground hover:border-border",
-              )}
+          {isDeepSky ? (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label="Tipo de objeto de cielo profundo"
             >
-              Todas
-            </button>
-            {PHOTO_CATEGORIES.map((category) => {
-              const active = filters.category === category;
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleSelectCategory(category)}
-                  className={cn(
-                    "min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150",
-                    active
-                      ? "border-primary/60 bg-primary/15 text-primary"
-                      : "border-border/70 bg-background/50 text-muted-foreground hover:text-foreground hover:border-border",
-                  )}
-                >
-                  {getCategoryLabelEs(category)}
-                </button>
-              );
-            })}
-          </div>
+              {DEEP_SKY_CATEGORIES.map((category) => {
+                const active = activeCategory === category;
+                const label =
+                  category === "cielo-profundo"
+                    ? "Todo cielo profundo"
+                    : getCategoryLabelEs(category);
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectDeepSkyCategory(category)}
+                    className={cn(
+                      "min-h-9 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground font-semibold"
+                        : "border-border/80 bg-background/75 text-muted-foreground hover:border-primary/45 hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              Archivo planetario: planetas, Luna, eclipses y eventos del Sistema Solar.
+            </p>
+          )}
 
           <p className="text-muted-foreground type-telemetry text-xs">
             {isLoading
@@ -194,12 +221,15 @@ export function GalleryFilters({
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-          <div ref={containerRef} className="relative md:col-span-6">
+          <div
+            ref={containerRef}
+            className={cn("relative", showConstellationSelect ? "md:col-span-6" : "md:col-span-9")}
+          >
             <label
               htmlFor={searchInputId}
               className="text-muted-foreground mb-1.5 block text-xs font-medium"
             >
-              Buscar por objeto, catálogo o título
+              {isDeepSky ? "Buscar por objeto, catálogo o título" : "Buscar captura planetaria"}
             </label>
             <form onSubmit={handleSearchSubmit} className="relative flex items-center gap-2">
               <div className="relative flex-1">
@@ -211,12 +241,16 @@ export function GalleryFilters({
                   id={searchInputId}
                   type="search"
                   value={searchValue}
-                  placeholder="Ej. M31, NGC 7000, Orión…"
+                  placeholder={
+                    isDeepSky ? "Ej. M31, NGC 7000, Orión…" : "Ej. Saturno, Luna, Júpiter…"
+                  }
                   autoComplete="off"
-                  role="combobox"
-                  aria-expanded={isSuggestOpen && searchValue.trim().length >= 2}
-                  aria-controls={listboxId}
-                  aria-autocomplete="list"
+                  role={isDeepSky ? "combobox" : undefined}
+                  aria-expanded={
+                    isDeepSky ? isSuggestOpen && searchValue.trim().length >= 2 : undefined
+                  }
+                  aria-controls={isDeepSky ? listboxId : undefined}
+                  aria-autocomplete={isDeepSky ? "list" : undefined}
                   onChange={(event) => {
                     const nextText = event.target.value;
                     setEditedSearch({ baseQuery: filters.query, text: nextText });
@@ -226,16 +260,17 @@ export function GalleryFilters({
                     }
                   }}
                   onFocus={() => {
-                    if (searchValue.trim().length >= 2 && suggestions.length > 0) {
+                    if (isDeepSky && searchValue.trim().length >= 2 && suggestions.length > 0) {
                       setIsSuggestOpen(true);
                     }
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+                    if (event.key === "Escape" && isSuggestOpen) {
+                      event.stopPropagation();
                       setIsSuggestOpen(false);
                     }
                   }}
-                  className="border-input bg-background/80 text-foreground placeholder:text-muted-foreground/75 focus-visible:ring-ring h-10 w-full rounded-xl border pr-3 pl-9 text-sm outline-none focus-visible:ring-2"
+                  className="border-input bg-background/65 text-foreground placeholder:text-muted-foreground/75 focus-visible:ring-ring h-10 w-full rounded-xl border pr-3 pl-9 text-sm backdrop-blur-sm outline-none focus-visible:ring-2"
                 />
               </div>
               <Button
@@ -248,75 +283,85 @@ export function GalleryFilters({
               </Button>
             </form>
 
-            {isSuggestOpen && searchValue.trim().length >= 2 && suggestions.length > 0 && (
-              <ul
-                id={listboxId}
-                role="listbox"
-                aria-label="Sugerencias del catálogo OpenNGC"
-                className="border-border bg-card absolute z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-xl border p-1.5 shadow-lg"
-              >
-                {suggestions.map((item) => {
-                  const primaryLabel = item.messier
-                    ? `${item.messier} · ${item.designation}`
-                    : item.designation;
-                  return (
-                    <li
-                      key={item.id}
-                      role="option"
-                      aria-selected={false}
-                      tabIndex={0}
-                      onClick={() => handleSelectSuggestion(item)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          handleSelectSuggestion(item);
-                        }
-                      }}
-                      className="hover:bg-accent focus-visible:bg-accent flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm outline-none"
-                    >
-                      <div className="min-w-0">
-                        <span className="text-foreground type-telemetry font-medium">
-                          {primaryLabel}
-                        </span>
-                        {item.commonName && (
-                          <span className="text-muted-foreground ml-2 truncate text-xs">
-                            {item.commonName}
+            {isDeepSky &&
+              isSuggestOpen &&
+              searchValue.trim().length >= 2 &&
+              suggestions.length > 0 && (
+                <ul
+                  id={listboxId}
+                  role="listbox"
+                  aria-label="Sugerencias del catálogo OpenNGC"
+                  className="border-border bg-card/92 absolute z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-xl border p-1.5 shadow-lg backdrop-blur-xl"
+                >
+                  {suggestions.map((item) => {
+                    const primaryLabel = item.messier
+                      ? `${item.messier} · ${item.designation}`
+                      : item.designation;
+                    return (
+                      <li
+                        key={item.id}
+                        role="option"
+                        aria-selected={false}
+                        tabIndex={0}
+                        onClick={() => handleSelectSuggestion(item)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            handleSelectSuggestion(item);
+                          }
+                        }}
+                        className="hover:bg-accent focus-visible:bg-accent flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm outline-none"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-foreground type-telemetry font-medium">
+                            {primaryLabel}
                           </span>
-                        )}
-                      </div>
-                      <span className="text-muted-foreground shrink-0 text-xs">
-                        {item.constellationName ?? item.objectTypeLabel}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                          {item.commonName && (
+                            <span className="text-muted-foreground ml-2 truncate text-xs">
+                              {item.commonName}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-muted-foreground shrink-0 text-xs">
+                          {item.constellationName ?? item.objectTypeLabel}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+          </div>
+
+          {showConstellationSelect && (
+            <div className="md:col-span-4">
+              <label
+                htmlFor={constellationId}
+                className="text-muted-foreground mb-1.5 block text-xs font-medium"
+              >
+                Constelación
+              </label>
+              <select
+                id={constellationId}
+                value={filters.constellation ?? ""}
+                onChange={(event) => handleConstellationChange(event.target.value)}
+                className="border-input bg-background/65 text-foreground focus-visible:ring-ring h-10 w-full rounded-xl border px-3 text-sm backdrop-blur-sm outline-none focus-visible:ring-2"
+              >
+                <option value="">Todas las constelaciones</option>
+                {facets.constellations.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "flex md:justify-end",
+              showConstellationSelect ? "md:col-span-2" : "md:col-span-3",
             )}
-          </div>
-
-          <div className="md:col-span-4">
-            <label
-              htmlFor={constellationId}
-              className="text-muted-foreground mb-1.5 block text-xs font-medium"
-            >
-              Constelación
-            </label>
-            <select
-              id={constellationId}
-              value={filters.constellation ?? ""}
-              onChange={(event) => handleConstellationChange(event.target.value)}
-              className="border-input bg-background/80 text-foreground focus-visible:ring-ring h-10 w-full rounded-xl border px-3 text-sm outline-none focus-visible:ring-2"
-            >
-              <option value="">Todas las constelaciones</option>
-              {facets.constellations.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex md:col-span-2 md:justify-end">
+          >
             {hasActiveFilters ? (
               <Button
                 type="button"
@@ -327,12 +372,12 @@ export function GalleryFilters({
                 <X className="size-4" aria-hidden="true" />
                 <span>Limpiar filtros</span>
               </Button>
-            ) : (
+            ) : isDeepSky ? (
               <div className="text-muted-foreground/80 hidden h-10 items-center gap-1.5 text-xs md:inline-flex">
                 <Sparkles className="text-primary size-3.5" aria-hidden="true" />
                 <span>Catálogo OpenNGC</span>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

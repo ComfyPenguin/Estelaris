@@ -44,7 +44,8 @@ function TelemetryRow({ label, value }: { readonly label: string; readonly value
  * Collapsible technical HUD sidebar displaying astrometric calibration, exposure settings, optical rig, and detected catalog objects.
  */
 export function ViewerHud({ className }: { readonly className?: string }) {
-  const { photo, isHudOpen } = useViewer();
+  const { photo, isHudOpen, headingLevel, onExploreObject } = useViewer();
+  const HeadingTag = headingLevel;
 
   if (!isHudOpen) {
     return null;
@@ -76,7 +77,7 @@ export function ViewerHud({ className }: { readonly className?: string }) {
     <aside
       aria-label="Ficha técnica HUD"
       className={cn(
-        "border-border/80 bg-card/85 flex flex-col gap-6 rounded-2xl border p-5 sm:p-6",
+        "border-border/80 bg-card/72 flex flex-col gap-6 rounded-2xl border p-5 backdrop-blur-xl sm:p-6",
         className,
       )}
     >
@@ -90,12 +91,12 @@ export function ViewerHud({ className }: { readonly className?: string }) {
           )}
         </div>
 
-        <h1 className="font-display text-foreground type-display text-2xl font-semibold sm:text-3xl">
+        <HeadingTag className="font-display text-foreground type-display text-2xl font-semibold sm:text-3xl">
           {photo.title}
-        </h1>
+        </HeadingTag>
 
         {photo.description && (
-          <p className="text-secondary-foreground/90 type-body text-sm">{photo.description}</p>
+          <p className="text-muted-foreground type-body text-sm">{photo.description}</p>
         )}
 
         {(capturedLabel || publishedLabel) && (
@@ -123,7 +124,7 @@ export function ViewerHud({ className }: { readonly className?: string }) {
             <TelemetryRow label="Orientación" value={orientationLabel} />
           </dl>
         ) : (
-          <p className="text-muted-foreground border-border/60 rounded-xl border px-3 py-2.5 text-xs">
+          <p className="text-muted-foreground border-border/70 bg-background/50 rounded-xl border px-3 py-2.5 text-xs">
             Sin calibración astrométrica disponible para esta captura.
           </p>
         )}
@@ -199,12 +200,31 @@ export function ViewerHud({ className }: { readonly className?: string }) {
               const cat = item.catalogObject;
               const designation = cat?.messier ?? cat?.designation ?? item.rawLabel;
               const secondaryName = cat?.commonName ?? (cat?.messier ? cat.designation : null);
+              const targetRealm =
+                (cat?.category ?? photo.primaryCategory) === "planetaria"
+                  ? "planetaria"
+                  : "cielo-profundo";
 
               return (
                 <li key={item.id}>
                   <Link
-                    href={`/capturas?q=${encodeURIComponent(designation)}` as Route}
-                    className="border-border/70 bg-background/60 hover:border-primary/50 hover:bg-accent/60 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition-colors outline-none focus-visible:ring-2"
+                    href={
+                      `/?escena=${targetRealm}&vista=galeria&q=${encodeURIComponent(designation)}` as Route
+                    }
+                    onClick={(event) => {
+                      if (
+                        onExploreObject &&
+                        event.button === 0 &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.shiftKey &&
+                        !event.altKey
+                      ) {
+                        event.preventDefault();
+                        onExploreObject(designation, targetRealm);
+                      }
+                    }}
+                    className="border-border/70 bg-background/65 hover:border-primary/55 hover:bg-accent/70 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition-colors outline-none focus-visible:ring-2"
                   >
                     <div className="min-w-0">
                       <p className="text-foreground type-telemetry font-medium">

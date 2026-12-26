@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 interface CaptureDetailPageProps {
   readonly params: Promise<{ slug: string }>;
+  readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({ params }: CaptureDetailPageProps): Promise<Metadata> {
@@ -54,8 +55,11 @@ export async function generateMetadata({ params }: CaptureDetailPageProps): Prom
   };
 }
 
-export default async function CaptureDetailPage({ params }: CaptureDetailPageProps) {
-  const { slug } = await params;
+export default async function CaptureDetailPage({ params, searchParams }: CaptureDetailPageProps) {
+  const [{ slug }, resolvedSearch] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve({} as Record<string, string | string[] | undefined>),
+  ]);
   const parsedSlug = slugSchema.safeParse(slug);
   if (!parsedSlug.success) {
     notFound();
@@ -65,6 +69,15 @@ export default async function CaptureDetailPage({ params }: CaptureDetailPagePro
   if (!photo) {
     notFound();
   }
+
+  const rawDesde = resolvedSearch.desde;
+  const desde = Array.isArray(rawDesde) ? rawDesde[0] : rawDesde;
+  const backRealm =
+    desde === "planetaria" || (desde !== "cielo-profundo" && photo.primaryCategory === "planetaria")
+      ? "planetaria"
+      : "cielo-profundo";
+  const backHref = `/?escena=${backRealm}&vista=galeria` as Route;
+  const backLabel = backRealm === "planetaria" ? "Volver a Planetario" : "Volver a Cielo profundo";
 
   return (
     <>
@@ -76,11 +89,11 @@ export default async function CaptureDetailPage({ params }: CaptureDetailPagePro
         <div className="mx-auto max-w-7xl space-y-5 px-4 pt-20 pb-16 sm:px-8 sm:pt-24">
           <nav aria-label="Ruta de navegación">
             <Link
-              href="/capturas"
-              className="text-muted-foreground hover:text-primary focus-visible:ring-ring inline-flex items-center gap-2 rounded-md py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
+              href={backHref}
+              className="text-primary hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-md py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>Volver a la galería</span>
+              <span>{backLabel}</span>
             </Link>
           </nav>
 

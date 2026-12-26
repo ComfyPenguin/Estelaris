@@ -9,7 +9,7 @@ describe("Capture not-found page", () => {
     expect(screen.getByRole("heading", { name: /Captura no encontrada/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Explorar galería/i })).toHaveAttribute(
       "href",
-      "/capturas",
+      "/?escena=cielo-profundo&vista=galeria",
     );
     expect(screen.getByRole("link", { name: /Volver al observatorio/i })).toHaveAttribute(
       "href",

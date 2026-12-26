@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import Link from "next/link";
 import { Telescope } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export default function CaptureNotFoundPage() {
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Button asChild>
-            <Link href="/capturas">Explorar galería</Link>
+            <Link href={"/?escena=cielo-profundo&vista=galeria" as Route}>Explorar galería</Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/">Volver al observatorio</Link>

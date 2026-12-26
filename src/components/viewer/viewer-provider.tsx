@@ -3,9 +3,27 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useLiveAnnouncer } from "@/components/a11y/live-announcer";
 import { useViewportZoom } from "@/hooks/use-viewport-zoom";
-import type { PublicPhotoVariantDto, PublishedPhotoDetailDto } from "@/lib/schemas/photos";
+import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
+import {
+  getPhotoMediaKindLabelEs,
+  type PublicPhotoVariantDto,
+  type PublishedPhotoDetailDto,
+} from "@/lib/schemas/photos";
 
 export type ViewerImageQuality = "web" | "full";
+
+export interface ViewerSlide {
+  readonly id: string;
+  readonly isPrimary: boolean;
+  readonly kindLabel: string;
+  readonly title: string;
+  readonly caption: string | null;
+  readonly url: string;
+  readonly thumbUrl: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly isAnimated: boolean;
+}
 
 interface ViewerContextValue {
   readonly photo: PublishedPhotoDetailDto;
@@ -13,12 +31,23 @@ interface ViewerContextValue {
   readonly hasFullVariant: boolean;
   readonly quality: ViewerImageQuality;
   readonly setQuality: (nextQuality: ViewerImageQuality) => void;
+  readonly slides: readonly ViewerSlide[];
+  readonly activeSlideIndex: number;
+  readonly activeSlide: ViewerSlide | null;
+  readonly hasMultipleSlides: boolean;
+  readonly selectSlide: (index: number) => void;
+  readonly nextSlide: () => void;
+  readonly prevSlide: () => void;
+  readonly isGifPaused: boolean;
+  readonly toggleGifPaused: () => void;
   readonly isHudOpen: boolean;
   readonly toggleHud: () => void;
   readonly zoom: ReturnType<typeof useViewportZoom>;
   readonly handleZoomIn: () => void;
   readonly handleZoomOut: () => void;
   readonly handleResetZoom: () => void;
+  readonly onExploreObject?: (query: string, realm: CelestialCategoryId) => void;
+  readonly headingLevel: "h1" | "h2";
 }
 
 const ViewerContext = createContext<ViewerContextValue | null>(null);
@@ -26,12 +55,20 @@ const ViewerContext = createContext<ViewerContextValue | null>(null);
 export interface ViewerProviderProps {
   readonly photo: PublishedPhotoDetailDto;
   readonly children: ReactNode;
+  readonly onExploreObject?: (query: string, realm: CelestialCategoryId) => void;
+  readonly headingLevel?: "h1" | "h2";
 }
 
 /**
- * Compound state provider coordinating zoom/pan, Web/Original resolution switching, and HUD panel visibility.
+ * Compound state provider coordinating zoom/pan, Web/Original resolution switching,
+ * companion group slides, and HUD panel visibility.
  */
-export function ViewerProvider({ photo, children }: ViewerProviderProps) {
+export function ViewerProvider({
+  photo,
+  children,
+  onExploreObject,
+  headingLevel = "h1",
+}: ViewerProviderProps) {
   const { announce } = useLiveAnnouncer();
   const zoom = useViewportZoom({
     minScale: 1,
@@ -60,9 +97,80 @@ export function ViewerProvider({ photo, children }: ViewerProviderProps) {
     webVariant ? "web" : fullVariant ? "full" : "web",
   );
   const [isHudOpen, setIsHudOpen] = useState(true);
+  const [activeSlideIndexState, setActiveSlideIndexState] = useState(0);
+  const [isGifPaused, setIsGifPaused] = useState(false);
 
   const activeVariant =
     quality === "full" && fullVariant ? fullVariant : (webVariant ?? fullVariant);
+
+  const slides = useMemo<ViewerSlide[]>(() => {
+    const primarySlide: ViewerSlide = {
+      id: "primary",
+      isPrimary: true,
+      kindLabel: "Principal",
+      title: photo.title,
+      caption: null,
+      url: activeVariant?.url ?? "",
+      thumbUrl: photo.thumbVariant?.url ?? activeVariant?.url ?? null,
+      width: activeVariant?.width ?? null,
+      height: activeVariant?.height ?? null,
+      isAnimated: false,
+    };
+
+    const companionSlides: ViewerSlide[] = (photo.media ?? []).map((item) => {
+      const kindLabel = getPhotoMediaKindLabelEs(item.kind);
+      return {
+        id: item.id,
+        isPrimary: false,
+        kindLabel,
+        title: item.title?.trim() || kindLabel,
+        caption: item.caption,
+        url: item.url,
+        thumbUrl: item.thumbUrl,
+        width: item.width,
+        height: item.height,
+        isAnimated: item.isAnimated,
+      };
+    });
+
+    return [primarySlide, ...companionSlides];
+  }, [activeVariant, photo.media, photo.thumbVariant, photo.title]);
+
+  const activeSlideIndex = Math.min(activeSlideIndexState, Math.max(0, slides.length - 1));
+  const activeSlide = slides[activeSlideIndex] ?? null;
+  const hasMultipleSlides = slides.length > 1;
+  const resetZoom = zoom.reset;
+
+  const selectSlide = useCallback(
+    (index: number) => {
+      if (slides.length === 0) return;
+      const normalized = ((index % slides.length) + slides.length) % slides.length;
+      setActiveSlideIndexState(normalized);
+      setIsGifPaused(false);
+      resetZoom();
+      const target = slides[normalized];
+      if (target) {
+        announce(`Elemento ${normalized + 1} de ${slides.length}: ${target.title}`);
+      }
+    },
+    [announce, resetZoom, slides],
+  );
+
+  const nextSlide = useCallback(() => {
+    if (slides.length < 2) return;
+    selectSlide(activeSlideIndex + 1);
+  }, [activeSlideIndex, selectSlide, slides.length]);
+
+  const prevSlide = useCallback(() => {
+    if (slides.length < 2) return;
+    selectSlide(activeSlideIndex - 1);
+  }, [activeSlideIndex, selectSlide, slides.length]);
+
+  const toggleGifPaused = useCallback(() => {
+    const next = !isGifPaused;
+    setIsGifPaused(next);
+    announce(next ? "Animación GIF en pausa" : "Animación GIF en reproducción");
+  }, [announce, isGifPaused]);
 
   const setQuality = useCallback(
     (nextQuality: ViewerImageQuality) => {
@@ -107,23 +215,45 @@ export function ViewerProvider({ photo, children }: ViewerProviderProps) {
       hasFullVariant,
       quality,
       setQuality,
+      slides,
+      activeSlideIndex,
+      activeSlide,
+      hasMultipleSlides,
+      selectSlide,
+      nextSlide,
+      prevSlide,
+      isGifPaused,
+      toggleGifPaused,
       isHudOpen,
       toggleHud,
       zoom,
       handleZoomIn,
       handleZoomOut,
       handleResetZoom,
+      onExploreObject,
+      headingLevel,
     }),
     [
+      activeSlide,
+      activeSlideIndex,
       activeVariant,
       handleResetZoom,
       handleZoomIn,
       handleZoomOut,
       hasFullVariant,
+      hasMultipleSlides,
+      headingLevel,
+      isGifPaused,
       isHudOpen,
+      nextSlide,
+      onExploreObject,
       photo,
+      prevSlide,
       quality,
+      selectSlide,
       setQuality,
+      slides,
+      toggleGifPaused,
       toggleHud,
       zoom,
     ],

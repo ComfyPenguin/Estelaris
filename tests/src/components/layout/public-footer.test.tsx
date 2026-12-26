@@ -12,9 +12,13 @@ describe("PublicFooter", () => {
       "href",
       "/",
     );
-    expect(screen.getByRole("link", { name: "Galería de capturas" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Planetario" })).toHaveAttribute(
       "href",
-      "/capturas",
+      "/?escena=planetaria&vista=galeria",
+    );
+    expect(screen.getByRole("link", { name: "Cielo profundo" })).toHaveAttribute(
+      "href",
+      "/?escena=cielo-profundo&vista=galeria",
     );
   });
 });

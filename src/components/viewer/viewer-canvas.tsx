@@ -6,12 +6,17 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   PanelRightClose,
   PanelRightOpen,
+  Pause,
+  Play,
   RotateCcw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { ViewerMediaStrip } from "@/components/viewer/viewer-media-strip";
 import { useViewer } from "@/components/viewer/viewer-provider";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
@@ -30,6 +35,14 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
     hasFullVariant,
     quality,
     setQuality,
+    slides,
+    activeSlideIndex,
+    activeSlide,
+    hasMultipleSlides,
+    nextSlide,
+    prevSlide,
+    isGifPaused,
+    toggleGifPaused,
     isHudOpen,
     toggleHud,
     zoom,
@@ -169,14 +182,42 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
     }
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      panBy(PAN_STEP_PX, 0);
+      if (isZoomed) {
+        panBy(PAN_STEP_PX, 0);
+      } else if (hasMultipleSlides) {
+        prevSlide();
+      }
       return;
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      panBy(-PAN_STEP_PX, 0);
+      if (isZoomed) {
+        panBy(-PAN_STEP_PX, 0);
+      } else if (hasMultipleSlides) {
+        nextSlide();
+      }
     }
   }
+
+  const isPrimarySlide = activeSlide?.isPrimary ?? true;
+  const displaySrc = isPrimarySlide
+    ? (activeVariant?.url ?? "")
+    : isGifPaused && activeSlide?.thumbUrl
+      ? activeSlide.thumbUrl
+      : (activeSlide?.url ?? "");
+  const displayAlt = isPrimarySlide ? photo.title : `${photo.title} — ${activeSlide?.title ?? ""}`;
+  const displayWidth = activeSlide?.width ?? activeVariant?.width ?? 2400;
+  const displayHeight = activeSlide?.height ?? activeVariant?.height ?? 1600;
+  const badgeDims =
+    displayWidth && displayHeight && (activeSlide?.width || activeVariant?.width)
+      ? ` · ${displayWidth} × ${displayHeight}`
+      : "";
+  const topLeftBadgeLabel = isPrimarySlide
+    ? `${quality === "full" && hasFullVariant ? "Original" : "Web optimizada"}${badgeDims}`
+    : `${activeSlide?.kindLabel ?? "Extra"}${activeSlide?.isAnimated ? " · GIF" : ""}${badgeDims}`;
+  const canPauseGif = Boolean(
+    activeSlide?.isAnimated && activeSlide.thumbUrl && activeSlide.thumbUrl !== activeSlide.url,
+  );
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
@@ -193,17 +234,18 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
         onPointerCancel={handlePointerUp}
         style={{ touchAction: isZoomed ? "none" : "pan-y" }}
         className={cn(
-          "border-border/80 focus-visible:ring-ring relative flex h-[56dvh] min-h-[380px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-[#02040a] select-none focus-visible:ring-2 focus-visible:outline-none lg:h-[74dvh]",
+          "border-border/80 focus-visible:ring-ring bg-background/82 relative flex h-[56dvh] min-h-[380px] w-full items-center justify-center overflow-hidden rounded-2xl border backdrop-blur-md select-none focus-visible:ring-2 focus-visible:outline-none",
+          hasMultipleSlides ? "lg:h-[60dvh]" : "lg:h-[70dvh]",
           isZoomed ? (isDragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
         )}
       >
-        {activeVariant ? (
+        {displaySrc ? (
           // eslint-disable-next-line @next/next/no-img-element -- Interactive high-res R2 CDN viewport using direct CSS transform
           <img
-            src={activeVariant.url}
-            alt={photo.title}
-            width={activeVariant.width ?? 2400}
-            height={activeVariant.height ?? 1600}
+            src={displaySrc}
+            alt={displayAlt}
+            width={displayWidth}
+            height={displayHeight}
             fetchPriority="high"
             draggable={false}
             style={{
@@ -213,26 +255,67 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
                   ? "none"
                   : "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
-            className="max-h-full max-w-full object-contain will-change-transform"
+            className="h-full w-full object-contain will-change-transform"
           />
         ) : (
           <p className="text-muted-foreground text-sm">Imagen de alta resolución no disponible.</p>
         )}
 
         <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
-          <span className="border-border/70 bg-background/80 text-muted-foreground type-telemetry rounded-full border px-3 py-1 text-xs backdrop-blur-md">
-            {quality === "full" && hasFullVariant ? "Original" : "Web optimizada"}
-            {activeVariant?.width && activeVariant?.height
-              ? ` · ${activeVariant.width} × ${activeVariant.height}`
-              : ""}
+          <span className="border-border/75 bg-card/68 text-muted-foreground type-telemetry rounded-full border px-3 py-1 text-xs backdrop-blur-xl">
+            {topLeftBadgeLabel}
           </span>
         </div>
+
+        {hasMultipleSlides && (
+          <>
+            <div className="pointer-events-none absolute top-3 right-3">
+              <span className="border-border/75 bg-card/68 text-foreground type-telemetry rounded-full border px-3 py-1 text-xs backdrop-blur-xl">
+                {activeSlideIndex + 1} / {slides.length}
+              </span>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Elemento anterior del grupo"
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                prevSlide();
+              }}
+              className="border-border/75 bg-card/68 hover:bg-accent absolute top-1/2 left-3 z-10 -translate-y-1/2 rounded-full backdrop-blur-xl"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Elemento siguiente del grupo"
+              onPointerDown={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                nextSlide();
+              }}
+              className="border-border/75 bg-card/68 hover:bg-accent absolute top-1/2 right-3 z-10 -translate-y-1/2 rounded-full backdrop-blur-xl"
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </Button>
+          </>
+        )}
       </div>
+
+      <ViewerMediaStrip />
 
       <div
         role="toolbar"
         aria-label="Controles del visor de astrofotografía"
-        className="border-border/80 bg-card/85 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5"
+        className="border-border/80 bg-card/74 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 backdrop-blur-xl"
       >
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -323,7 +406,23 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {hasFullVariant && (
+          {canPauseGif && (
+            <Button type="button" variant="outline" size="sm" onClick={toggleGifPaused}>
+              {isGifPaused ? (
+                <>
+                  <Play className="size-3.5" aria-hidden="true" />
+                  <span>Reproducir GIF</span>
+                </>
+              ) : (
+                <>
+                  <Pause className="size-3.5" aria-hidden="true" />
+                  <span>Pausar GIF</span>
+                </>
+              )}
+            </Button>
+          )}
+
+          {isPrimarySlide && hasFullVariant && (
             <div
               role="group"
               aria-label="Calidad de imagen"
@@ -336,7 +435,7 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
                 className={cn(
                   "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                   quality === "web"
-                    ? "bg-primary/20 text-primary"
+                    ? "bg-primary text-primary-foreground font-semibold"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -349,7 +448,7 @@ export function ViewerCanvas({ className }: { readonly className?: string }) {
                 className={cn(
                   "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                   quality === "full"
-                    ? "bg-primary/20 text-primary"
+                    ? "bg-primary text-primary-foreground font-semibold"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
