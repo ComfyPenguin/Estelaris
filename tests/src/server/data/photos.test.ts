@@ -5,7 +5,14 @@ import { describe, expect, it } from "vitest";
 import { applyDrizzleMigrations, createInMemoryD1 } from "@tests/helpers/d1-sqlite";
 import { createDb } from "@/db";
 import { buildOpenNgcSeedSql, parseOpenNgcCsv } from "@/db/openngc";
-import { detectedObjects, equipmentProfiles, photos, photoVariants } from "@/db/schema";
+import {
+  catalogObjects,
+  detectedObjects,
+  equipmentProfiles,
+  photoMedia,
+  photos,
+  photoVariants,
+} from "@/db/schema";
 import {
   fetchPublishedPhotoDetail,
   fetchPublishedPhotoFacets,
@@ -121,6 +128,46 @@ describe("public photos DAL", () => {
       source: "astrometry",
     });
 
+    await db.insert(photoMedia).values([
+      {
+        id: "media-2",
+        photoId: "photo-1",
+        kind: "annotated",
+        title: "Estrellas etiquetadas",
+        caption: "Núcleo de M31 y galaxias satélites M32 y M110.",
+        r2Key: "public/photos/photo-1/media/m31-anotada.png",
+        mimeType: "image/png",
+        width: 1200,
+        height: 800,
+        sizeBytes: 310000,
+        sortOrder: 2,
+      },
+      {
+        id: "media-1",
+        photoId: "photo-1",
+        kind: "process",
+        title: "Secuencia de procesado",
+        caption: "De tomas crudas a estirado no lineal.",
+        r2Key: "public/photos/photo-1/media/m31-proceso.gif",
+        thumbR2Key: "public/photos/photo-1/media/m31-proceso-thumb.png",
+        mimeType: "image/gif",
+        width: 900,
+        height: 600,
+        sizeBytes: 1240000,
+        sortOrder: 1,
+      },
+      {
+        id: "media-staging",
+        photoId: "photo-1",
+        kind: "other",
+        title: "Staging oculto",
+        r2Key: "private/staging/photo-1/media/oculto.png",
+        mimeType: "image/png",
+        sizeBytes: 50000,
+        sortOrder: 0,
+      },
+    ]);
+
     const page = await fetchPublishedPhotosPage(db, "https://cdn-dev.polaris.andypr.dev", {
       limit: 24,
     });
@@ -132,6 +179,8 @@ describe("public photos DAL", () => {
       primaryObjectLabel: "M31",
       primaryCategory: "galaxias",
       constellations: ["And"],
+      mediaCount: 3,
+      hasAnimatedMedia: true,
       thumbVariant: {
         kind: "thumb",
         url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/thumb.webp",
@@ -149,6 +198,39 @@ describe("public photos DAL", () => {
     );
     expect(detail).not.toBeNull();
     expect(detail?.variants.map((v) => v.kind)).toEqual(["thumb", "web"]);
+    expect(detail?.mediaCount).toBe(3);
+    expect(detail?.hasAnimatedMedia).toBe(true);
+    expect(detail?.media).toEqual([
+      {
+        id: "media-1",
+        kind: "process",
+        title: "Secuencia de procesado",
+        caption: "De tomas crudas a estirado no lineal.",
+        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-proceso.gif",
+        thumbUrl:
+          "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-proceso-thumb.png",
+        mimeType: "image/gif",
+        width: 900,
+        height: 600,
+        sizeBytes: 1240000,
+        sortOrder: 1,
+        isAnimated: true,
+      },
+      {
+        id: "media-2",
+        kind: "annotated",
+        title: "Estrellas etiquetadas",
+        caption: "Núcleo de M31 y galaxias satélites M32 y M110.",
+        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-anotada.png",
+        thumbUrl: null,
+        mimeType: "image/png",
+        width: 1200,
+        height: 800,
+        sizeBytes: 310000,
+        sortOrder: 2,
+        isAnimated: false,
+      },
+    ]);
     expect(detail?.equipment?.name).toBe("Askar FRA400");
     expect(detail?.detectedObjects[0]?.catalogObject?.constellationName).toBe("Andrómeda");
 
@@ -163,5 +245,36 @@ describe("public photos DAL", () => {
     const facets = await fetchPublishedPhotoFacets(db);
     expect(facets.constellations).toEqual([{ code: "And", name: "Andrómeda" }]);
     expect(facets.categories).toEqual(["cielo-profundo", "galaxias"]);
+
+    // Verify Solar System SOL-* designations resolve to human-readable Spanish commonName
+    await db.insert(catalogObjects).values({
+      id: "SOL-SATURN",
+      designation: "SOL-SATURN",
+      commonName: "Saturno",
+      objectType: "Planet",
+      constellation: "Aqr",
+      searchText: "sol-saturn saturno planet",
+      source: "manual",
+    });
+    await db.insert(photos).values({
+      id: "photo-saturn",
+      slug: "saturno-cassini",
+      title: "Saturno y División de Cassini",
+      status: "published",
+      publishedAt: "2026-12-05T21:00:00Z",
+    });
+    await db.insert(detectedObjects).values({
+      id: "det-saturn",
+      photoId: "photo-saturn",
+      catalogObjectId: "SOL-SATURN",
+      rawLabel: "Saturno",
+      source: "manual",
+    });
+
+    const planetaryPage = await fetchPublishedPhotosPage(db, "https://cdn-dev.polaris.andypr.dev", {
+      category: "planetaria",
+      limit: 24,
+    });
+    expect(planetaryPage.items[0]?.primaryObjectLabel).toBe("Saturno");
   });
 });

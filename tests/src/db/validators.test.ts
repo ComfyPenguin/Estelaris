@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPhotoInputSchema,
   decDegSchema,
+  photoMediaInputSchema,
   photoVariantInputSchema,
   r2KeySchema,
   raDegSchema,
@@ -82,6 +83,34 @@ describe("database input validators", () => {
         r2Key: "private/staging/photo-1/master.fits",
         mimeType: "application/fits",
         sizeBytes: 102400,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      photoMediaInputSchema.safeParse({
+        id: "media-1",
+        photoId: "photo-1",
+        kind: "process",
+        title: "Proceso de apilado",
+        caption: "Del RAW lineal al resultado final",
+        r2Key: "public/photos/photo-1/media/orion-proceso.gif",
+        thumbR2Key: "public/photos/photo-1/media/orion-proceso-thumb.png",
+        mimeType: "image/gif",
+        width: 800,
+        height: 1000,
+        sizeBytes: 2048000,
+        sortOrder: 0,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      photoMediaInputSchema.safeParse({
+        id: "media-bad",
+        photoId: "photo-1",
+        kind: "invalid-kind",
+        r2Key: "public/photos/photo-1/media/vector.svg",
+        mimeType: "image/svg+xml",
+        sizeBytes: 1024,
       }).success,
     ).toBe(false);
   });

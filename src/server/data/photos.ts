@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getDb, type PolarisDb } from "@/db";
 import {
+  type FacetRealmScope,
   getPublishedPhotoBySlug,
   getPublishedPhotoFacets,
   queryPublishedPhotos,
@@ -14,8 +15,10 @@ import {
 import { buildPublicCdnUrl } from "@/lib/cdn";
 import {
   type PhotoCategory,
+  type PhotoMediaKind,
   type PublicPhotoDetectedObjectDto,
   type PublicPhotoEquipmentDto,
+  type PublicPhotoMediaDto,
   type PublicPhotoVariantDto,
   type PublicPhotoVariantKind,
   type PublishedPhotoCardDto,
@@ -25,7 +28,7 @@ import {
   type PublishedPhotosQuery,
   photoCategorySchema,
 } from "@/lib/schemas/photos";
-import { publicPhotoKeySchema } from "@/lib/schemas/uploads";
+import { publicPhotoKeySchema, publicPhotoMediaKeySchema } from "@/lib/schemas/uploads";
 import { getPublicCdnBaseUrl } from "@/server/env";
 
 interface RawPublicVariant {
@@ -50,9 +53,14 @@ function mapPublicVariant(
     return null;
   }
 
+  const url =
+    process.env.NODE_ENV === "development"
+      ? `/api/dev/r2/${keyCheck.data}`
+      : buildPublicCdnUrl(cdnBaseUrl, keyCheck.data);
+
   return {
     kind: variant.kind as PublicPhotoVariantKind,
-    url: buildPublicCdnUrl(cdnBaseUrl, keyCheck.data),
+    url,
     mimeType: variant.mimeType,
     width: variant.width,
     height: variant.height,
@@ -74,6 +82,59 @@ function mapPublicVariants(
   return mapped;
 }
 
+function resolvePublicMediaUrl(r2Key: string, cdnBaseUrl: string): string | null {
+  const keyCheck = publicPhotoMediaKeySchema.safeParse(r2Key);
+  if (!keyCheck.success) {
+    return null;
+  }
+
+  return process.env.NODE_ENV === "development"
+    ? `/api/dev/r2/${keyCheck.data}`
+    : buildPublicCdnUrl(cdnBaseUrl, keyCheck.data);
+}
+
+interface RawPublicMedia {
+  id: string;
+  kind: PhotoMediaKind;
+  title: string | null;
+  caption: string | null;
+  r2Key: string;
+  thumbR2Key: string | null;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  sizeBytes: number;
+  sortOrder: number;
+}
+
+function mapPublicMedia(
+  rows: readonly RawPublicMedia[],
+  cdnBaseUrl: string,
+): PublicPhotoMediaDto[] {
+  const mapped: PublicPhotoMediaDto[] = [];
+  for (const item of rows) {
+    const url = resolvePublicMediaUrl(item.r2Key, cdnBaseUrl);
+    if (!url) continue;
+
+    const thumbUrl = item.thumbR2Key ? resolvePublicMediaUrl(item.thumbR2Key, cdnBaseUrl) : null;
+    mapped.push({
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      caption: item.caption,
+      url,
+      thumbUrl,
+      mimeType: item.mimeType,
+      width: item.width,
+      height: item.height,
+      sizeBytes: item.sizeBytes,
+      sortOrder: item.sortOrder,
+      isAnimated: item.mimeType === "image/gif",
+    });
+  }
+  return mapped;
+}
+
 function derivePrimaryCatalogSummary(
   detected: ReadonlyArray<{
     rawLabel: string;
@@ -81,6 +142,7 @@ function derivePrimaryCatalogSummary(
     catalogObject: {
       designation: string;
       messier: string | null;
+      commonName: string | null;
       objectType: string;
       constellation: string | null;
     } | null;
@@ -100,11 +162,10 @@ function derivePrimaryCatalogSummary(
   );
 
   const primary = sorted[0];
-  const primaryObjectLabel =
-    primary?.catalogObject?.messier ??
-    primary?.catalogObject?.designation ??
-    primary?.rawLabel ??
-    null;
+  const primaryCat = primary?.catalogObject;
+  const primaryObjectLabel = primaryCat?.designation.startsWith("SOL-")
+    ? (primaryCat.commonName ?? primary?.rawLabel ?? null)
+    : (primaryCat?.messier ?? primaryCat?.designation ?? primary?.rawLabel ?? null);
 
   let primaryCategory: Exclude<PhotoCategory, "cielo-profundo"> | null = null;
   for (const item of sorted) {
@@ -143,6 +204,11 @@ export async function fetchPublishedPhotosPage(
     const thumbVariant = variants.find((v) => v.kind === "thumb") ?? null;
     const webVariant = variants.find((v) => v.kind === "web") ?? null;
     const summary = derivePrimaryCatalogSummary(row.detectedObjects);
+    const validMedia = row.media.filter(
+      (item) => publicPhotoMediaKeySchema.safeParse(item.r2Key).success,
+    );
+    const mediaCount = 1 + validMedia.length;
+    const hasAnimatedMedia = validMedia.some((item) => item.mimeType === "image/gif");
 
     return {
       id: row.id,
@@ -162,6 +228,8 @@ export async function fetchPublishedPhotosPage(
       primaryObjectLabel: summary.primaryObjectLabel,
       primaryCategory: summary.primaryCategory,
       constellations: summary.constellations,
+      mediaCount,
+      hasAnimatedMedia,
       thumbVariant,
       webVariant,
     };
@@ -185,6 +253,7 @@ export async function fetchPublishedPhotoDetail(
   if (!row) return null;
 
   const variants = mapPublicVariants(row.variants, cdnBaseUrl);
+  const media = mapPublicMedia(row.media, cdnBaseUrl);
   const thumbVariant = variants.find((v) => v.kind === "thumb") ?? null;
   const webVariant = variants.find((v) => v.kind === "web") ?? null;
   const summary = derivePrimaryCatalogSummary(row.detectedObjects);
@@ -256,19 +325,25 @@ export async function fetchPublishedPhotoDetail(
     primaryObjectLabel: summary.primaryObjectLabel,
     primaryCategory: summary.primaryCategory,
     constellations: summary.constellations,
+    mediaCount: 1 + media.length,
+    hasAnimatedMedia: media.some((item) => item.isAnimated),
     thumbVariant,
     webVariant,
     equipment,
     variants,
+    media,
     detectedObjects: detectedObjectsDto,
   };
 }
 
 /**
- * Loads available filter facets across published captures.
+ * Loads available filter facets across published captures, optionally scoped to a realm.
  */
-export async function fetchPublishedPhotoFacets(db: PolarisDb): Promise<PublishedPhotoFacetsDto> {
-  return getPublishedPhotoFacets(db);
+export async function fetchPublishedPhotoFacets(
+  db: PolarisDb,
+  scope?: FacetRealmScope,
+): Promise<PublishedPhotoFacetsDto> {
+  return getPublishedPhotoFacets(db, scope);
 }
 
 /**
@@ -308,7 +383,9 @@ export const getPublishedPhotoDetail = cache(
 /**
  * Request-memoized RSC DAL helper fetching filter facets for published captures.
  */
-export const getPublishedPhotoFacetsCached = cache(async (): Promise<PublishedPhotoFacetsDto> => {
-  const db = await getDb();
-  return fetchPublishedPhotoFacets(db);
-});
+export const getPublishedPhotoFacetsCached = cache(
+  async (scope?: FacetRealmScope): Promise<PublishedPhotoFacetsDto> => {
+    const db = await getDb();
+    return fetchPublishedPhotoFacets(db, scope);
+  },
+);

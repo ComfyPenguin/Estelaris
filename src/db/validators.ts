@@ -1,6 +1,17 @@
 import { z } from "zod";
-import { DETECTED_OBJECT_SOURCES, PHOTO_STATUSES, PHOTO_VARIANT_KINDS } from "./schema";
+import {
+  DETECTED_OBJECT_SOURCES,
+  PHOTO_MEDIA_KINDS,
+  PHOTO_STATUSES,
+  PHOTO_VARIANT_KINDS,
+} from "./schema";
 import { slugSchema } from "@/lib/schemas/photos";
+import {
+  COMPANION_MEDIA_MIME_TYPES,
+  MAX_COMPANION_MEDIA_SIZE_BYTES,
+  privateStagingMediaKeySchema,
+  publicPhotoMediaKeySchema,
+} from "@/lib/schemas/uploads";
 
 export { slugSchema };
 
@@ -70,6 +81,26 @@ export const photoVariantInputSchema = z.object({
   width: z.number().int().positive().max(100000).nullable().optional(),
   height: z.number().int().positive().max(100000).nullable().optional(),
   sizeBytes: z.number().int().positive(),
+});
+
+const companionMediaR2KeySchema = z.union([
+  privateStagingMediaKeySchema,
+  publicPhotoMediaKeySchema,
+]);
+
+export const photoMediaInputSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  photoId: z.string().trim().min(1).max(64),
+  kind: z.enum(PHOTO_MEDIA_KINDS),
+  title: z.string().trim().max(200).nullable().optional(),
+  caption: z.string().trim().max(1000).nullable().optional(),
+  r2Key: companionMediaR2KeySchema,
+  thumbR2Key: companionMediaR2KeySchema.nullable().optional(),
+  mimeType: z.enum(COMPANION_MEDIA_MIME_TYPES),
+  width: z.number().int().positive().max(100000).nullable().optional(),
+  height: z.number().int().positive().max(100000).nullable().optional(),
+  sizeBytes: z.number().int().positive().max(MAX_COMPANION_MEDIA_SIZE_BYTES),
+  sortOrder: z.number().int().min(0).max(10000).default(0),
 });
 
 export const detectedObjectInputSchema = z.object({

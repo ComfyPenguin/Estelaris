@@ -17,10 +17,18 @@ export async function GET(request: NextRequest) {
       throw fromZodError(parsedQuery.error, "Invalid gallery query parameters");
     }
 
+    const category = parsedQuery.data.category;
+    const facetScope =
+      category === "planetaria"
+        ? "planetaria"
+        : category !== undefined
+          ? "cielo-profundo"
+          : undefined;
+
     const [db, cdnBaseUrl] = await Promise.all([getDb(), getPublicCdnBaseUrl()]);
     const [page, facets] = await Promise.all([
       fetchPublishedPhotosPage(db, cdnBaseUrl, parsedQuery.data),
-      fetchPublishedPhotoFacets(db),
+      fetchPublishedPhotoFacets(db, facetScope),
     ]);
 
     return NextResponse.json(

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDrizzleMigrations, createInMemoryD1 } from "@tests/helpers/d1-sqlite";
 import { createDb, type PolarisDb } from "@/db";
 import { buildOpenNgcSeedSql, parseOpenNgcCsv } from "@/db/openngc";
-import { detectedObjects, photos, photoVariants } from "@/db/schema";
+import { catalogObjects, detectedObjects, photoMedia, photos, photoVariants } from "@/db/schema";
 
 let activeDb: PolarisDb;
 
@@ -36,6 +36,16 @@ async function seedFixtures() {
   sqlite.exec(buildOpenNgcSeedSql(parseOpenNgcCsv(csv), 5));
   activeDb = createDb(d1);
 
+  await activeDb.insert(catalogObjects).values({
+    id: "SOL-SATURN",
+    designation: "SOL-SATURN",
+    commonName: "Saturno",
+    objectType: "Planet",
+    constellation: "Aqr",
+    searchText: "sol-saturn saturno planet",
+    source: "manual",
+  });
+
   await activeDb.insert(photos).values([
     {
       id: "photo-m31",
@@ -50,6 +60,13 @@ async function seedFixtures() {
       title: "Nebulosa Norteamérica",
       status: "published",
       publishedAt: "2026-12-02T20:00:00Z",
+    },
+    {
+      id: "photo-saturn",
+      slug: "saturno-aqr",
+      title: "Saturno en Acuario",
+      status: "published",
+      publishedAt: "2026-12-01T20:00:00Z",
     },
     {
       id: "photo-draft",
@@ -95,11 +112,41 @@ async function seedFixtures() {
       source: "astrometry",
     },
     {
+      id: "det-saturn",
+      photoId: "photo-saturn",
+      catalogObjectId: "SOL-SATURN",
+      rawLabel: "Saturno",
+      source: "manual",
+    },
+    {
       id: "det-draft",
       photoId: "photo-draft",
       catalogObjectId: "NGC1976",
       rawLabel: "M42",
       source: "astrometry",
+    },
+  ]);
+
+  await activeDb.insert(photoMedia).values([
+    {
+      id: "media-m31-gif",
+      photoId: "photo-m31",
+      kind: "process",
+      title: "Proceso",
+      r2Key: "public/photos/photo-m31/media/proceso.gif",
+      mimeType: "image/gif",
+      sizeBytes: 420000,
+      sortOrder: 1,
+    },
+    {
+      id: "media-m31-private",
+      photoId: "photo-m31",
+      kind: "annotated",
+      title: "Oculta",
+      r2Key: "private/staging/photo-m31/media/oculta.png",
+      mimeType: "image/png",
+      sizeBytes: 120000,
+      sortOrder: 2,
     },
   ]);
 }
@@ -120,12 +167,19 @@ describe("GET /api/photos", () => {
     );
 
     const body = (await response.json()) as {
-      items: Array<{ slug: string; thumbVariant: { url: string } | null }>;
+      items: Array<{
+        slug: string;
+        mediaCount: number;
+        hasAnimatedMedia: boolean;
+        thumbVariant: { url: string } | null;
+      }>;
       nextCursor: string | null;
       facets: { categories: string[]; constellations: Array<{ code: string; name: string }> };
     };
 
     expect(body.items.map((item) => item.slug)).toEqual(["andromeda-m31"]);
+    expect(body.items[0]?.mediaCount).toBe(2);
+    expect(body.items[0]?.hasAnimatedMedia).toBe(true);
     expect(body.items[0]?.thumbVariant?.url).toBe(
       "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/thumb.webp",
     );
@@ -135,7 +189,9 @@ describe("GET /api/photos", () => {
 
   it("paginates deterministically using cursor and limit", async () => {
     const { GET } = await import("@/app/api/photos/route");
-    const page1Res = await GET(new NextRequest("http://localhost:3000/api/photos?limit=1"));
+    const page1Res = await GET(
+      new NextRequest("http://localhost:3000/api/photos?category=cielo-profundo&limit=1"),
+    );
     expect(page1Res.status).toBe(200);
     const page1 = (await page1Res.json()) as {
       items: Array<{ slug: string }>;
@@ -146,7 +202,7 @@ describe("GET /api/photos", () => {
 
     const page2Res = await GET(
       new NextRequest(
-        `http://localhost:3000/api/photos?limit=1&cursor=${encodeURIComponent(page1.nextCursor!)}`,
+        `http://localhost:3000/api/photos?category=cielo-profundo&limit=1&cursor=${encodeURIComponent(page1.nextCursor!)}`,
       ),
     );
     expect(page2Res.status).toBe(200);
@@ -170,5 +226,36 @@ describe("GET /api/photos", () => {
 
     const badCursor = await GET(new NextRequest("http://localhost:3000/api/photos?cursor=broken"));
     expect(badCursor.status).toBe(400);
+  });
+
+  it("isolates planetary and deep-sky items and facets strictly by realm category", async () => {
+    const { GET } = await import("@/app/api/photos/route");
+
+    const planetaryRes = await GET(
+      new NextRequest("http://localhost:3000/api/photos?category=planetaria"),
+    );
+    expect(planetaryRes.status).toBe(200);
+    const planetaryBody = (await planetaryRes.json()) as {
+      items: Array<{ slug: string }>;
+      facets: { categories: string[]; constellations: Array<{ code: string }> };
+    };
+    expect(planetaryBody.items.map((item) => item.slug)).toEqual(["saturno-aqr"]);
+    expect(planetaryBody.facets.categories).toEqual(["planetaria"]);
+    expect(planetaryBody.facets.constellations.map((c) => c.code)).toEqual(["Aqr"]);
+
+    const deepSkyRes = await GET(
+      new NextRequest("http://localhost:3000/api/photos?category=cielo-profundo"),
+    );
+    expect(deepSkyRes.status).toBe(200);
+    const deepSkyBody = (await deepSkyRes.json()) as {
+      items: Array<{ slug: string }>;
+      facets: { categories: string[]; constellations: Array<{ code: string }> };
+    };
+    expect(deepSkyBody.items.map((item) => item.slug)).toEqual([
+      "andromeda-m31",
+      "nebulosa-norteamerica",
+    ]);
+    expect(deepSkyBody.facets.categories).toEqual(["cielo-profundo", "galaxias", "nebulosas"]);
+    expect(deepSkyBody.facets.constellations.map((c) => c.code)).toEqual(["And", "Cyg"]);
   });
 });

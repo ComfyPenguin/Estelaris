@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   PHOTO_CATEGORIES,
+  PHOTO_MEDIA_KINDS,
+  PHOTO_MEDIA_KIND_LABELS_ES,
   decodePublishedPhotoCursor,
   encodePublishedPhotoCursor,
+  getPhotoMediaKindLabelEs,
   parsePublishedPhotosSearchParams,
   photoCategorySchema,
+  photoMediaKindSchema,
   publishedPhotosQuerySchema,
   slugSchema,
 } from "@/lib/schemas/photos";
@@ -106,5 +110,29 @@ describe("photos schemas and query parsing", () => {
 
     const invalid = parsePublishedPhotosSearchParams(new URLSearchParams("tipo=desconocida"));
     expect(invalid.success).toBe(false);
+  });
+
+  it("defines Spanish labels and schema validation for companion photo media kinds", () => {
+    expect(PHOTO_MEDIA_KINDS).toEqual([
+      "process",
+      "annotated",
+      "detail",
+      "channel",
+      "comparison",
+      "other",
+    ]);
+
+    for (const kind of PHOTO_MEDIA_KINDS) {
+      expect(photoMediaKindSchema.safeParse(kind).success).toBe(true);
+      expect(PHOTO_MEDIA_KIND_LABELS_ES[kind]).toBe(getPhotoMediaKindLabelEs(kind));
+    }
+
+    expect(getPhotoMediaKindLabelEs("process")).toBe("Proceso");
+    expect(getPhotoMediaKindLabelEs("annotated")).toBe("Anotada");
+    expect(getPhotoMediaKindLabelEs("detail")).toBe("Detalle");
+    expect(getPhotoMediaKindLabelEs("channel")).toBe("Canal");
+    expect(getPhotoMediaKindLabelEs("comparison")).toBe("Comparativa");
+    expect(getPhotoMediaKindLabelEs("other")).toBe("Extra");
+    expect(photoMediaKindSchema.safeParse("video").success).toBe(false);
   });
 });

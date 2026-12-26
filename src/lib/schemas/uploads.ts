@@ -19,6 +19,16 @@ export const FULL_IMAGE_MIME_TYPES = [
 ] as const;
 export type AllowedUploadMimeType = (typeof FULL_IMAGE_MIME_TYPES)[number];
 
+export const COMPANION_MEDIA_MIME_TYPES = [
+  "image/gif",
+  "image/webp",
+  "image/jpeg",
+  "image/png",
+] as const;
+export type CompanionMediaMimeType = (typeof COMPANION_MEDIA_MIME_TYPES)[number];
+
+export const MAX_COMPANION_MEDIA_SIZE_BYTES = 25 * MIB;
+
 export const ALLOWED_MIME_BY_VARIANT: Readonly<
   Record<UploadVariantKind, readonly AllowedUploadMimeType[]>
 > = {
@@ -43,6 +53,7 @@ const PHOTO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const STAGING_FILENAME_PATTERN =
   /^(?:thumb\.webp|web\.webp|solve\.jpg|full\.(?:jpg|png|webp|tif))$/;
 const PUBLIC_FILENAME_PATTERN = /^(?:thumb\.webp|web\.webp|full\.(?:jpg|png|webp|tif))$/;
+const COMPANION_MEDIA_FILENAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,71}\.(?:gif|webp|jpg|png)$/;
 
 export const photoIdSchema = z
   .string()
@@ -54,6 +65,17 @@ export const photoIdSchema = z
     "Photo ID must start with an alphanumeric character and contain only letters, digits, hyphens, or underscores",
   );
 export type PhotoId = z.infer<typeof photoIdSchema>;
+
+export const mediaIdSchema = z
+  .string()
+  .trim()
+  .min(1, "Media ID is required")
+  .max(64, "Media ID must be at most 64 characters")
+  .regex(
+    PHOTO_ID_PATTERN,
+    "Media ID must start with an alphanumeric character and contain only letters, digits, hyphens, or underscores",
+  );
+export type MediaId = z.infer<typeof mediaIdSchema>;
 
 export const uploadVariantKindSchema = z.enum(UPLOAD_VARIANT_KINDS);
 export const allowedUploadMimeTypeSchema = z.enum(FULL_IMAGE_MIME_TYPES);
@@ -179,3 +201,37 @@ export const publicPhotoKeySchema = z
     "R2 public key must match public/photos/<photoId>/<thumb.webp|web.webp|full.<ext>>",
   );
 export type PublicPhotoKey = z.infer<typeof publicPhotoKeySchema>;
+
+function hasCanonicalMediaKeyStructure(key: string, expectedPrefix: string): boolean {
+  if (key.startsWith("/")) return false;
+  const segments = key.split("/");
+  if (segments.length !== 5 || segments.includes("..")) return false;
+  const [root, scope, photoId, folder, filename] = segments;
+  if (`${root}/${scope}` !== expectedPrefix) return false;
+  if (!photoId || !PHOTO_ID_PATTERN.test(photoId)) return false;
+  if (folder !== "media") return false;
+  if (!filename || !COMPANION_MEDIA_FILENAME_PATTERN.test(filename)) return false;
+  return true;
+}
+
+export const privateStagingMediaKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .refine(
+    (value) => hasCanonicalMediaKeyStructure(value, R2_PRIVATE_STAGING_PREFIX),
+    "R2 staging media key must match private/staging/<photoId>/media/<filename>",
+  );
+export type PrivateStagingMediaKey = z.infer<typeof privateStagingMediaKeySchema>;
+
+export const publicPhotoMediaKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .refine(
+    (value) => hasCanonicalMediaKeyStructure(value, R2_PUBLIC_PHOTOS_PREFIX),
+    "R2 public media key must match public/photos/<photoId>/media/<filename>",
+  );
+export type PublicPhotoMediaKey = z.infer<typeof publicPhotoMediaKeySchema>;

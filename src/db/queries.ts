@@ -16,6 +16,7 @@ import { normalizeCatalogDesignation } from "./openngc";
 import {
   catalogObjects,
   detectedObjects,
+  photoMedia,
   photos,
   photoVariants,
   type CatalogObject,
@@ -282,6 +283,15 @@ export async function queryPublishedPhotos(
           sizeBytes: true,
         },
       },
+      media: {
+        where: like(photoMedia.r2Key, "public/photos/%"),
+        columns: {
+          id: true,
+          r2Key: true,
+          mimeType: true,
+        },
+        orderBy: [asc(photoMedia.sortOrder), asc(photoMedia.id)],
+      },
       detectedObjects: {
         columns: {
           id: true,
@@ -324,13 +334,32 @@ export async function queryPublishedPhotos(
   };
 }
 
+export type FacetRealmScope = "planetaria" | "cielo-profundo";
+
 /**
- * Returns distinct constellations and categories across strictly `published` captures.
+ * Returns distinct constellations and categories across strictly `published` captures,
+ * optionally isolated to `planetaria` or `cielo-profundo`.
  */
-export async function getPublishedPhotoFacets(db: PolarisDb): Promise<{
+export async function getPublishedPhotoFacets(
+  db: PolarisDb,
+  scope?: FacetRealmScope,
+): Promise<{
   categories: PhotoCategory[];
   constellations: PublishedPhotoFacetConstellationDto[];
 }> {
+  const facetConditions: SQL[] = [eq(photos.status, "published")];
+  if (scope) {
+    const scopedTypes = getObjectTypesForCategory(scope).map((item) => item.toLowerCase());
+    if (scopedTypes.length > 0) {
+      facetConditions.push(
+        sql`lower(${catalogObjects.objectType}) IN (${sql.join(
+          scopedTypes.map((value) => sql`${value}`),
+          sql`, `,
+        )})`,
+      );
+    }
+  }
+
   const rows = await db
     .selectDistinct({
       constellation: catalogObjects.constellation,
@@ -339,7 +368,7 @@ export async function getPublishedPhotoFacets(db: PolarisDb): Promise<{
     .from(photos)
     .innerJoin(detectedObjects, eq(detectedObjects.photoId, photos.id))
     .innerJoin(catalogObjects, eq(catalogObjects.id, detectedObjects.catalogObjectId))
-    .where(eq(photos.status, "published"));
+    .where(and(...facetConditions));
 
   const constellationSet = new Set<string>();
   const categorySet = new Set<PhotoCategory>();
@@ -420,6 +449,10 @@ export async function getPublishedPhotoBySlug(db: PolarisDb, slug: string) {
       equipmentProfile: true,
       variants: {
         where: ne(photoVariants.kind, "solve"),
+      },
+      media: {
+        where: like(photoMedia.r2Key, "public/photos/%"),
+        orderBy: [asc(photoMedia.sortOrder), asc(photoMedia.id)],
       },
       detectedObjects: {
         with: {

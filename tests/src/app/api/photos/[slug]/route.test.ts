@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDrizzleMigrations, createInMemoryD1 } from "@tests/helpers/d1-sqlite";
 import { createDb, type PolarisDb } from "@/db";
 import { buildOpenNgcSeedSql, parseOpenNgcCsv } from "@/db/openngc";
-import { detectedObjects, equipmentProfiles, photos, photoVariants } from "@/db/schema";
+import { detectedObjects, equipmentProfiles, photoMedia, photos, photoVariants } from "@/db/schema";
 
 let activeDb: PolarisDb;
 
@@ -92,6 +92,29 @@ async function seedFixtures() {
     rawLabel: "M31",
     source: "astrometry",
   });
+
+  await activeDb.insert(photoMedia).values([
+    {
+      id: "media-m31-annotated",
+      photoId: "photo-m31",
+      kind: "annotated",
+      title: "Mapa estelar",
+      r2Key: "public/photos/photo-m31/media/anotada.png",
+      mimeType: "image/png",
+      sizeBytes: 240000,
+      sortOrder: 1,
+    },
+    {
+      id: "media-m31-staging",
+      photoId: "photo-m31",
+      kind: "other",
+      title: "Staging",
+      r2Key: "private/staging/photo-m31/media/staging.png",
+      mimeType: "image/png",
+      sizeBytes: 120000,
+      sortOrder: 0,
+    },
+  ]);
 }
 
 describe("GET /api/photos/[slug]", () => {
@@ -113,13 +136,19 @@ describe("GET /api/photos/[slug]", () => {
     const body = (await response.json()) as {
       photo: {
         slug: string;
+        mediaCount: number;
         variants: Array<{ kind: string; url: string }>;
+        media: Array<{ kind: string; url: string }>;
         equipment: { name: string } | null;
       };
     };
 
     expect(body.photo.slug).toBe("andromeda-m31");
+    expect(body.photo.mediaCount).toBe(2);
     expect(body.photo.variants.map((v) => v.kind)).toEqual(["web"]);
+    expect(body.photo.media.map((m) => m.url)).toEqual([
+      "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/media/anotada.png",
+    ]);
     expect(body.photo.equipment?.name).toBe("FRA400");
   });
 

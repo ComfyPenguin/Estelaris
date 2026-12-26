@@ -18,6 +18,7 @@ import {
   catalogObjects,
   detectedObjects,
   equipmentProfiles,
+  photoMedia,
   photos,
   photoVariants,
 } from "@/db/schema";
@@ -187,6 +188,40 @@ describe("D1 Drizzle schema, OpenNGC seeding, and queries", () => {
       source: "astrometry",
     });
 
+    await db.insert(photoMedia).values([
+      {
+        id: "m-pub-2",
+        photoId: "photo-pub",
+        kind: "annotated",
+        title: "Estrellas y galaxias satélites",
+        r2Key: "public/photos/photo-pub/media/m31-anotada.png",
+        mimeType: "image/png",
+        sizeBytes: 310000,
+        sortOrder: 2,
+      },
+      {
+        id: "m-pub-1",
+        photoId: "photo-pub",
+        kind: "process",
+        title: "Proceso de revelado",
+        r2Key: "public/photos/photo-pub/media/m31-proceso.gif",
+        thumbR2Key: "public/photos/photo-pub/media/m31-proceso-thumb.png",
+        mimeType: "image/gif",
+        sizeBytes: 980000,
+        sortOrder: 1,
+      },
+      {
+        id: "m-private-staging",
+        photoId: "photo-pub",
+        kind: "other",
+        title: "Borrador privado",
+        r2Key: "private/staging/photo-pub/media/draft.png",
+        mimeType: "image/png",
+        sizeBytes: 120000,
+        sortOrder: 0,
+      },
+    ]);
+
     const published = await listPublishedPhotos(db);
     expect(published.map((p) => p.slug)).toEqual([
       "galaxia-andromeda-m31",
@@ -197,6 +232,7 @@ describe("D1 Drizzle schema, OpenNGC seeding, and queries", () => {
     const detail = await getPublishedPhotoBySlug(db, "galaxia-andromeda-m31");
     expect(detail?.equipmentProfile?.name).toBe("Askar FRA400 + ASI2600MC");
     expect(detail?.detectedObjects[0]?.catalogObject?.commonName).toBe("Andromeda Galaxy");
+    expect(detail?.media.map((m) => m.id)).toEqual(["m-pub-1", "m-pub-2"]);
 
     expect(await getPublishedPhotoBySlug(db, "nebulosa-norteamerica-borrador")).toBeNull();
     expect(await getPublishedPhotoBySlug(db, "orion-en-proceso")).toBeNull();
@@ -204,6 +240,7 @@ describe("D1 Drizzle schema, OpenNGC seeding, and queries", () => {
 
     await db.delete(photos).where(eq(photos.id, "photo-pub"));
     expect(await db.select().from(photoVariants)).toHaveLength(0);
+    expect(await db.select().from(photoMedia)).toHaveLength(0);
     expect(await db.select().from(detectedObjects)).toHaveLength(0);
     expect(await db.select().from(catalogObjects)).toHaveLength(10);
   });
@@ -324,5 +361,43 @@ describe("D1 Drizzle schema, OpenNGC seeding, and queries", () => {
     const facets = await getPublishedPhotoFacets(db);
     expect(facets.constellations.map((c) => c.code)).toEqual(["And", "Cyg", "Tau"]);
     expect(facets.categories).toEqual(["cielo-profundo", "galaxias", "nebulosas", "cumulos"]);
+
+    // Add a published planetary capture and verify realm-scoped facets stay strictly isolated
+    await db.insert(catalogObjects).values({
+      id: "SOL-SATURN",
+      designation: "SOL-SATURN",
+      commonName: "Saturno",
+      objectType: "Planet",
+      constellation: "Aqr",
+      searchText: "sol-saturn saturno planet",
+      source: "manual",
+    });
+    await db.insert(photos).values({
+      id: "p-saturn",
+      slug: "saturno-aqr",
+      title: "Saturno en Acuario",
+      status: "published",
+      publishedAt: "2026-12-03T18:00:00Z",
+    });
+    await db.insert(detectedObjects).values({
+      id: "d-saturn",
+      photoId: "p-saturn",
+      catalogObjectId: "SOL-SATURN",
+      rawLabel: "Saturno",
+      source: "manual",
+    });
+
+    const planetaryFacets = await getPublishedPhotoFacets(db, "planetaria");
+    expect(planetaryFacets.categories).toEqual(["planetaria"]);
+    expect(planetaryFacets.constellations.map((c) => c.code)).toEqual(["Aqr"]);
+
+    const deepSkyFacets = await getPublishedPhotoFacets(db, "cielo-profundo");
+    expect(deepSkyFacets.categories).toEqual([
+      "cielo-profundo",
+      "galaxias",
+      "nebulosas",
+      "cumulos",
+    ]);
+    expect(deepSkyFacets.constellations.map((c) => c.code)).toEqual(["And", "Cyg", "Tau"]);
   });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PhotoVariantKind } from "@/db/schema";
+import type { PhotoMediaKind, PhotoVariantKind } from "@/db/schema";
 
 export const PHOTO_CATEGORIES = [
   "cielo-profundo",
@@ -11,6 +11,34 @@ export const PHOTO_CATEGORIES = [
 
 export type PhotoCategory = (typeof PHOTO_CATEGORIES)[number];
 export const photoCategorySchema = z.enum(PHOTO_CATEGORIES);
+
+export const PHOTO_MEDIA_KINDS = [
+  "process",
+  "annotated",
+  "detail",
+  "channel",
+  "comparison",
+  "other",
+] as const satisfies readonly PhotoMediaKind[];
+
+export type { PhotoMediaKind };
+export const photoMediaKindSchema = z.enum(PHOTO_MEDIA_KINDS);
+
+export const PHOTO_MEDIA_KIND_LABELS_ES: Readonly<Record<PhotoMediaKind, string>> = {
+  process: "Proceso",
+  annotated: "Anotada",
+  detail: "Detalle",
+  channel: "Canal",
+  comparison: "Comparativa",
+  other: "Extra",
+};
+
+/**
+ * Maps a companion photo media kind into its localized Spanish label.
+ */
+export function getPhotoMediaKindLabelEs(kind: PhotoMediaKind): string {
+  return PHOTO_MEDIA_KIND_LABELS_ES[kind] ?? "Extra";
+}
 
 export const slugSchema = z
   .string()
@@ -147,6 +175,21 @@ export interface PublicPhotoVariantDto {
   sizeBytes: number;
 }
 
+export interface PublicPhotoMediaDto {
+  id: string;
+  kind: PhotoMediaKind;
+  title: string | null;
+  caption: string | null;
+  url: string;
+  thumbUrl: string | null;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  sizeBytes: number;
+  sortOrder: number;
+  isAnimated: boolean;
+}
+
 export interface PublicPhotoEquipmentDto {
   id: string;
   name: string;
@@ -202,6 +245,8 @@ export interface PublishedPhotoCardDto {
   primaryObjectLabel: string | null;
   primaryCategory: Exclude<PhotoCategory, "cielo-profundo"> | null;
   constellations: string[];
+  mediaCount: number;
+  hasAnimatedMedia: boolean;
   thumbVariant: PublicPhotoVariantDto | null;
   webVariant: PublicPhotoVariantDto | null;
 }
@@ -213,6 +258,7 @@ export interface PublishedPhotoDetailDto extends PublishedPhotoCardDto {
   orientationDeg: number | null;
   equipment: PublicPhotoEquipmentDto | null;
   variants: PublicPhotoVariantDto[];
+  media: PublicPhotoMediaDto[];
   detectedObjects: PublicPhotoDetectedObjectDto[];
 }
 
