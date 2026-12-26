@@ -1,17 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObservatoryHero } from "@/app/(public)/_components/observatory-hero";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { dispatchPolarisNavigateSector } from "@/lib/observatory/navigation-events";
 
 const mockUseReducedMotion = vi.fn(() => false);
 const mockSearchParams = vi.fn(() => new URLSearchParams());
-const mockPush = vi.fn();
 let reportEarthReady: (ready: boolean) => void;
 let reportSaturnReady: (ready: boolean) => void;
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearchParams(),
-  useRouter: () => ({ push: mockPush }),
 }));
 
 vi.mock("@/hooks/use-reduced-motion", () => ({
@@ -53,6 +52,9 @@ vi.mock("@/components/observatory/galaxy", () => ({
   default: (props: {
     panOffset?: number;
     panVelocity?: number;
+    warpIntensity?: number;
+    warpPulseNonce?: number;
+    direction?: string;
     density: number;
     disableAnimation: boolean;
     hueShift: number;
@@ -64,6 +66,9 @@ vi.mock("@/components/observatory/galaxy", () => ({
       data-testid="mock-galaxy"
       data-pan-offset={String(props.panOffset ?? 0)}
       data-pan-velocity={String(props.panVelocity ?? 0)}
+      data-warp-intensity={String(props.warpIntensity ?? 0)}
+      data-warp-pulse={String(props.warpPulseNonce ?? 0)}
+      data-direction={props.direction ?? "forward"}
       data-density={props.density}
       data-frozen={String(props.disableAnimation)}
       data-hue={props.hueShift}
@@ -86,8 +91,13 @@ describe("ObservatoryHero", () => {
   beforeEach(() => {
     mockUseReducedMotion.mockReturnValue(false);
     mockSearchParams.mockReturnValue(new URLSearchParams());
-    mockPush.mockReset();
     delete process.env.NEXT_PUBLIC_OBSERVATORY_MODEL_SOURCE;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renders Galaxy as a gently twinkling backdrop without flight or pointer effects", async () => {
@@ -95,26 +105,38 @@ describe("ObservatoryHero", () => {
     const galaxy = await screen.findByTestId("mock-galaxy");
     await screen.findByTestId("mock-starfield-canvas");
     act(() => reportEarthReady(true));
-    expect(galaxy).toHaveAttribute("data-hue", "190");
+    expect(galaxy).toHaveAttribute("data-hue", "40");
     expect(galaxy).toHaveAttribute("data-density", "1.15");
     expect(galaxy).toHaveAttribute("data-flight", "0");
     expect(galaxy).toHaveAttribute("data-interaction", "false");
     expect(Number(galaxy.dataset.twinkle)).toBeGreaterThan(0);
     expect(Number(galaxy.dataset.twinkle)).toBeLessThan(0.3);
-    fireEvent.click(screen.getByRole("button", { name: "Pausar escena" }));
-    expect(galaxy).toHaveAttribute("data-frozen", "true");
+    expect(galaxy).toHaveAttribute("data-frozen", "false");
   });
 
-  it("passes the pause setting to the observatory scene", async () => {
+  it("omits the top telemetry strip, pause control, and 3D credits across Earth, Saturn, and deep sky", async () => {
+    mockUseReducedMotion.mockReturnValue(true);
     renderHero();
-    const canvas = await screen.findByTestId("mock-starfield-canvas");
-    act(() => reportEarthReady(true));
-    expect(canvas).toHaveAttribute("data-paused", "false");
+    await screen.findByTestId("mock-starfield-canvas");
 
-    fireEvent.click(screen.getByRole("button", { name: "Pausar escena" }));
-    expect(canvas).toHaveAttribute("data-paused", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Reanudar escena" }));
-    expect(canvas).toHaveAttribute("data-paused", "false");
+    expect(screen.queryByRole("button", { name: /Pausar escena|Reanudar escena/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Créditos 3D/i })).toBeNull();
+    expect(screen.queryByText(/ÓRBITA BAJA/i)).toBeNull();
+    expect(screen.queryByText(/SECUENCIA DE ENTRADA/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
+    await screen.findByRole("button", { name: "Ir a cielo profundo" });
+    expect(screen.queryByRole("button", { name: /Pausar escena|Reanudar escena/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Créditos 3D/i })).toBeNull();
+    expect(screen.queryByText(/Saturno, Luna y eclipses/i)).toBeNull();
+    expect(screen.queryByText(/^RA\s/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ir a cielo profundo" }));
+    await screen.findByRole("button", { name: "Volver a Saturno" });
+    expect(screen.queryByRole("button", { name: /Pausar escena|Reanudar escena/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Créditos 3D/i })).toBeNull();
+    expect(screen.queryByText(/M87\*/i)).toBeNull();
+    expect(screen.queryByText(/^RA\s/i)).toBeNull();
   });
 
   it("shows the Earth preview with high priority until WebGL draws and restores it on context loss", async () => {
@@ -147,6 +169,7 @@ describe("ObservatoryHero", () => {
       "data-paused",
       "true",
     );
+    expect(await screen.findByTestId("mock-galaxy")).toHaveAttribute("data-frozen", "true");
   });
 
   it("keeps Earth in orbit until entry and ignores scrolling", async () => {
@@ -210,34 +233,166 @@ describe("ObservatoryHero", () => {
     expect(screen.queryByRole("img", { name: /Saturno/ })).toBeNull();
   });
 
-  it("travels by button between Saturn and deep sky, with category photos at each stop", async () => {
+  it("travels by button between Saturn and deep sky, opening the integrated Masonry gallery and expanded modal without leaving /", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/photos/saturno-division-cassini")) {
+        return Response.json({
+          photo: {
+            id: "demo-saturno",
+            slug: "saturno-division-cassini",
+            title: "Saturno y sus anillos",
+            description: null,
+            capturedAt: null,
+            publishedAt: "2026-12-05T20:00:00Z",
+            exposureTotalSeconds: 180,
+            subframeCount: null,
+            subframeSeconds: null,
+            isoOrGain: null,
+            sensorTempC: null,
+            filtersSummary: null,
+            raDeg: null,
+            decDeg: null,
+            fovWidthDeg: null,
+            fovHeightDeg: null,
+            pixelScaleArcsec: null,
+            orientationDeg: null,
+            primaryObjectLabel: "Saturno",
+            primaryCategory: "planetaria",
+            constellations: ["Aqr"],
+            mediaCount: 1,
+            hasAnimatedMedia: false,
+            thumbVariant: null,
+            webVariant: null,
+            equipment: null,
+            variants: [],
+            media: [],
+            detectedObjects: [],
+          },
+        });
+      }
+      if (url.includes("category=planetaria")) {
+        return Response.json({
+          items: [
+            {
+              id: "demo-saturno",
+              slug: "saturno-division-cassini",
+              title: "Saturno y sus anillos",
+              description: null,
+              capturedAt: null,
+              publishedAt: "2026-12-05T20:00:00Z",
+              exposureTotalSeconds: 180,
+              subframeCount: null,
+              subframeSeconds: null,
+              filtersSummary: null,
+              raDeg: null,
+              decDeg: null,
+              fovWidthDeg: null,
+              fovHeightDeg: null,
+              primaryObjectLabel: "Saturno",
+              primaryCategory: "planetaria",
+              constellations: ["Aqr"],
+              mediaCount: 1,
+              hasAnimatedMedia: false,
+              thumbVariant: null,
+              webVariant: null,
+            },
+          ],
+          nextCursor: null,
+          facets: {
+            categories: ["planetaria"],
+            constellations: [{ code: "Aqr", name: "Acuario" }],
+          },
+        });
+      }
+      return Response.json({
+        items: [
+          {
+            id: "demo-m31",
+            slug: "galaxia-andromeda-m31",
+            title: "Galaxia de Andrómeda",
+            description: null,
+            capturedAt: null,
+            publishedAt: "2026-12-10T20:00:00Z",
+            exposureTotalSeconds: 18000,
+            subframeCount: 60,
+            subframeSeconds: 300,
+            filtersSummary: null,
+            raDeg: 10.68,
+            decDeg: 41.27,
+            fovWidthDeg: 3.3,
+            fovHeightDeg: 2.2,
+            primaryObjectLabel: "M31",
+            primaryCategory: "galaxias",
+            constellations: ["And"],
+            mediaCount: 2,
+            hasAnimatedMedia: true,
+            thumbVariant: null,
+            webVariant: null,
+          },
+        ],
+        nextCursor: null,
+        facets: {
+          categories: ["cielo-profundo", "galaxias"],
+          constellations: [{ code: "And", name: "Andrómeda" }],
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const pushStateSpy = vi.spyOn(window.history, "pushState");
+    const replaceStateSpy = vi.spyOn(window.history, "replaceState");
+
     mockUseReducedMotion.mockReturnValue(true);
     const first = renderHero();
     const canvas = await screen.findByTestId("mock-starfield-canvas");
     fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
-    const planetsLink = await screen.findByRole("link", { name: "Ver fotos de planetas" });
-    expect(planetsLink).toHaveAttribute("href", "/capturas?tipo=planetaria");
-    fireEvent.click(canvas);
-    expect(mockPush).toHaveBeenCalledWith("/capturas?tipo=planetaria");
-    Object.defineProperty(window, "scrollY", { configurable: true, value: 1200 });
-    fireEvent.scroll(window);
-    expect(canvas).toHaveAttribute("data-scroll-progress", "0");
-    expect(canvas).toHaveAttribute("data-black-hole-requested", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Ir a cielo profundo" }));
-    expect(canvas).toHaveAttribute("data-black-hole-requested", "true");
-    await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
-    const deepSkyLink = await screen.findByRole("link", { name: "Ver fotos de cielo profundo" });
-    expect(deepSkyLink).toHaveAttribute("href", "/capturas?tipo=cielo-profundo");
-    fireEvent.click(canvas);
-    expect(mockPush).toHaveBeenCalledWith("/capturas?tipo=cielo-profundo");
+
+    const planetsButton = await screen.findByRole("button", { name: "Ver fotos de planetas" });
+    fireEvent.click(planetsButton);
+
+    const saturnTileLink = await screen.findByRole("link", { name: /Saturno y sus anillos/i });
+    expect(fetchMock).toHaveBeenCalledWith("/api/photos?category=planetaria", expect.anything());
+    expect(pushStateSpy).toHaveBeenCalledWith(null, "", "/?escena=planetaria&vista=galeria");
+    expect(canvas).toHaveAttribute("data-paused", "true");
+    expect(screen.getByRole("button", { name: /Filtros/i })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    // Click Masonry tile -> opens expanded modal while gallery stays mounted beneath;
+    // Escape closes ONLY the modal first, keeping the gallery open
+    fireEvent.click(saturnTileLink);
+    await screen.findByRole("dialog", { name: /Saturno y sus anillos/i });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("region", { name: /Galería de planetario/i })).toBeInTheDocument();
+
+    // Switch directly inside integrated gallery to Cielo profundo
+    fireEvent.click(screen.getByRole("button", { name: /Ir a Cielo profundo/i }));
+    await screen.findByRole("link", { name: /Galaxia de Andrómeda/i });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/photos?category=cielo-profundo",
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/i }));
+    expect(screen.getByRole("button", { name: "Galaxias" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Planetaria" })).toBeNull();
+
+    // Return smoothly from integrated gallery back to 3D deep-sky stop
+    fireEvent.click(screen.getByRole("button", { name: /Volver a cielo profundo/i }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /Galería de/i })).toBeNull());
+    expect(replaceStateSpy).toHaveBeenCalledWith(null, "", "/");
     expect(canvas).toHaveAttribute("data-scroll-progress", "1");
+
+    // Re-open deep-sky gallery by clicking canvas and close with Escape
+    fireEvent.click(canvas);
+    await screen.findByRole("region", { name: /Galería de cielo profundo/i });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("region", { name: /Galería de/i })).toBeNull());
+
     fireEvent.click(screen.getByRole("button", { name: "Volver a Saturno" }));
     await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "0"));
-    expect(screen.getByRole("link", { name: "Ver fotos de planetas" })).toHaveAttribute(
-      "href",
-      "/capturas?tipo=planetaria",
-    );
-    expect(canvas).toHaveAttribute("data-scroll-progress", "0");
+    expect(screen.getByRole("button", { name: "Ver fotos de planetas" })).toBeVisible();
     expect(
       screen.queryByRole("button", {
         name: /entrar al observatorio|repetir intro|volver a la tierra/i,
@@ -246,6 +401,71 @@ describe("ObservatoryHero", () => {
     first.unmount();
     renderHero();
     expect(screen.getByRole("button", { name: "Entrar al observatorio" })).toBeVisible();
+  });
+
+  it("opens directly to a deep-linked scene, integrated gallery, and expanded capture modal when captura param is present", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/photos/galaxia-andromeda-m31")) {
+          return Response.json({
+            photo: {
+              id: "demo-m31",
+              slug: "galaxia-andromeda-m31",
+              title: "Galaxia de Andrómeda",
+              description: null,
+              capturedAt: null,
+              publishedAt: "2026-12-10T20:00:00Z",
+              exposureTotalSeconds: 18000,
+              subframeCount: null,
+              subframeSeconds: null,
+              isoOrGain: null,
+              sensorTempC: null,
+              filtersSummary: null,
+              raDeg: null,
+              decDeg: null,
+              fovWidthDeg: null,
+              fovHeightDeg: null,
+              pixelScaleArcsec: null,
+              orientationDeg: null,
+              primaryObjectLabel: "M31",
+              primaryCategory: "galaxias",
+              constellations: ["And"],
+              mediaCount: 1,
+              hasAnimatedMedia: false,
+              thumbVariant: null,
+              webVariant: null,
+              equipment: null,
+              variants: [],
+              media: [],
+              detectedObjects: [],
+            },
+          });
+        }
+        return Response.json({
+          items: [],
+          nextCursor: null,
+          facets: { categories: ["cielo-profundo"], constellations: [] },
+        });
+      }),
+    );
+    mockSearchParams.mockReturnValue(
+      new URLSearchParams(
+        "escena=cielo-profundo&vista=galeria&tipo=galaxias&captura=galaxia-andromeda-m31",
+      ),
+    );
+
+    renderHero();
+    const canvas = await screen.findByTestId("mock-starfield-canvas");
+    expect(canvas).toHaveAttribute("data-scroll-progress", "1");
+    expect(canvas).toHaveAttribute("data-black-hole-requested", "true");
+    await screen.findByRole("region", { name: /Galería de cielo profundo/i });
+    expect(screen.getByRole("button", { name: "Galaxias" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await screen.findByRole("dialog", { name: /Galaxia de Andrómeda/i });
   });
 
   it("pans the Galaxy starfield laterally with directional trail velocity unless reduced motion is enabled", async () => {
@@ -300,36 +520,6 @@ describe("ObservatoryHero", () => {
     await waitFor(() => expect(Number(galaxy.dataset.panVelocity)).toBeLessThan(0));
   });
 
-  it("credits the Earth and Saturn models and identifies the procedural black hole", async () => {
-    renderHero();
-    await screen.findByTestId("mock-starfield-canvas");
-
-    const creditsButton = screen.getByRole("button", { name: /Créditos 3D/i });
-    expect(creditsButton).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(creditsButton);
-    expect(creditsButton).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "ADITYA 3D" })).toHaveAttribute(
-      "href",
-      "https://sketchfab.com/3d-models/earth-moon-8k-our-only-home-7d4d3a2df14c4b60a2b2e3546653f94a",
-    );
-    expect(screen.queryByText(/SebastianSosnowski/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Nestaeric" })).toHaveAttribute(
-      "href",
-      "https://sketchfab.com/3d-models/saturn-c09a1970148c43ad99db134a9d6d00b5",
-    );
-    expect(screen.getByRole("link", { name: "CC-BY-4.0" })).toHaveAttribute(
-      "href",
-      "https://creativecommons.org/licenses/by/4.0/",
-    );
-    expect(screen.getByText(/Gargantua.*procedimental/i)).toBeVisible();
-    expect(screen.queryByRole("link", { name: /Gargantua/i })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/CC-BY-4\.0/i).length).toBeGreaterThan(0);
-
-    fireEvent.click(creditsButton);
-    expect(creditsButton).toHaveAttribute("aria-expanded", "false");
-  });
-
   it("ignores legacy original model overrides", async () => {
     mockSearchParams.mockReturnValue(new URLSearchParams("models=original"));
     vi.stubEnv("NEXT_PUBLIC_OBSERVATORY_MODEL_SOURCE", "original");
@@ -342,5 +532,175 @@ describe("ObservatoryHero", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("drives radial Galaxy warp intensity during Earth-to-Saturn launch unless reduced motion is enabled", async () => {
+    renderHero();
+    const galaxy = await screen.findByTestId("mock-galaxy");
+    const canvas = await screen.findByTestId("mock-starfield-canvas");
+
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
+
+    for (let i = 0; i < 140; i++) {
+      act(() => {
+        vi.advanceTimersByTime(16);
+      });
+    }
+
+    expect(Number(canvas.dataset.intro)).toBeGreaterThan(0.45);
+    expect(Number(canvas.dataset.intro)).toBeLessThan(0.75);
+    expect(Number(galaxy.dataset.warpIntensity)).toBeGreaterThan(0.5);
+  });
+
+  it("fires a radial warp pulse when diving into and returning from a gallery (skipped under reduced motion)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [],
+          nextCursor: null,
+          facets: { categories: ["planetaria"], constellations: [] },
+        }),
+      ),
+    );
+
+    mockUseReducedMotion.mockReturnValue(true);
+    const { rerender } = renderHero();
+    const galaxy = await screen.findByTestId("mock-galaxy");
+    expect(galaxy.dataset.warpPulse).toBe("0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
+    await screen.findByRole("button", { name: "Ver fotos de planetas" });
+
+    mockUseReducedMotion.mockReturnValue(false);
+    rerender(
+      <LiveAnnouncerProvider>
+        <ObservatoryHero />
+      </LiveAnnouncerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver fotos de planetas" }));
+    await screen.findByRole("region", { name: /Galería de planetario/i });
+    expect(galaxy.dataset.warpPulse).toBe("1");
+    expect(galaxy.dataset.direction).toBe("forward");
+
+    fireEvent.click(screen.getByRole("button", { name: /Volver a Saturno/i }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: /Galería de/i })).toBeNull());
+    expect(galaxy.dataset.warpPulse).toBe("2");
+    expect(galaxy.dataset.direction).toBe("backward");
+
+    mockUseReducedMotion.mockReturnValue(true);
+    rerender(
+      <LiveAnnouncerProvider>
+        <ObservatoryHero />
+      </LiveAnnouncerProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ver fotos de planetas" }));
+    await screen.findByRole("region", { name: /Galería de planetario/i });
+    expect(galaxy.dataset.warpPulse).toBe("2");
+  });
+
+  it("flies Saturn-to-Gargantua smoothly behind the frosted gallery when switching realms with motion enabled", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [],
+          nextCursor: null,
+          facets: { categories: ["planetaria"], constellations: [] },
+        }),
+      ),
+    );
+
+    mockUseReducedMotion.mockReturnValue(true);
+    const { rerender } = renderHero();
+    const galaxy = await screen.findByTestId("mock-galaxy");
+    const canvas = await screen.findByTestId("mock-starfield-canvas");
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ver fotos de planetas" }));
+    await screen.findByRole("region", { name: /Galería de planetario/i });
+
+    mockUseReducedMotion.mockReturnValue(false);
+    rerender(
+      <LiveAnnouncerProvider>
+        <ObservatoryHero />
+      </LiveAnnouncerProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ir a Cielo profundo/i }));
+    await waitFor(() => {
+      expect(canvas).toHaveAttribute("data-paused", "false");
+      expect(Number(canvas.dataset.scrollProgress)).toBeGreaterThan(0);
+      expect(Number(canvas.dataset.scrollProgress)).toBeLessThan(1);
+      expect(Number(galaxy.dataset.panVelocity)).toBeGreaterThan(0);
+    });
+  });
+
+  it("supports ArrowRight/ArrowLeft keyboard and wheel navigation between Saturn and deep sky while ignoring them on Earth or inside galleries", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [],
+          nextCursor: null,
+          facets: { categories: ["cielo-profundo"], constellations: [] },
+        }),
+      ),
+    );
+
+    mockUseReducedMotion.mockReturnValue(true);
+    renderHero();
+    const canvas = await screen.findByTestId("mock-starfield-canvas");
+
+    // Earth stays immune to keyboard/wheel navigation
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.wheel(window, { deltaY: 120 });
+    expect(canvas).toHaveAttribute("data-intro", "0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
+    await screen.findByRole("button", { name: "Ir a cielo profundo" });
+
+    // ArrowRight flies from Saturn -> deep sky
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
+
+    // Inside gallery, ArrowLeft must NOT fly back to Saturn
+    fireEvent.click(screen.getByRole("button", { name: "Ver fotos de cielo profundo" }));
+    await screen.findByRole("region", { name: /Galería de cielo profundo/i });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(canvas).toHaveAttribute("data-scroll-progress", "1");
+
+    // Close gallery, then ArrowLeft flies from deep sky -> Saturn
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("region", { name: /Galería de/i })).toBeNull());
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "0"));
+
+    // Wheel scroll advances from Saturn -> deep sky
+    fireEvent.wheel(window, { deltaY: 120 });
+    await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
+  });
+
+  it("handles polaris:navigate-sector header events by flying to the target sector and opening its gallery", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: [],
+          nextCursor: null,
+          facets: { categories: ["cielo-profundo"], constellations: [] },
+        }),
+      ),
+    );
+
+    mockUseReducedMotion.mockReturnValue(true);
+    renderHero();
+    const canvas = await screen.findByTestId("mock-starfield-canvas");
+
+    act(() => dispatchPolarisNavigateSector("cielo-profundo"));
+
+    await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
+    await screen.findByRole("region", { name: /Galería de cielo profundo/i });
   });
 });

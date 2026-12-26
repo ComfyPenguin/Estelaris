@@ -28,6 +28,7 @@ import {
   verifyShaderProgram,
 } from "@/lib/observatory/three-stage";
 import {
+  EARTH_BASE_EULER,
   type ResponsiveStageLayout,
   type SceneQuality,
   type WebglSceneKind,
@@ -54,6 +55,7 @@ export interface StarfieldCanvasProps {
   readonly reducedMotion: boolean;
   readonly onEarthReadyChange?: (ready: boolean) => void;
   readonly onSaturnReadyChange?: (ready: boolean) => void;
+  readonly onBodyHoverChange?: (body: "planetaria" | "black-hole" | null) => void;
   readonly onSceneClick?: () => void;
   readonly className?: string;
 }
@@ -109,6 +111,7 @@ export function StarfieldCanvas({
   reducedMotion,
   onEarthReadyChange,
   onSaturnReadyChange,
+  onBodyHoverChange,
   onSceneClick,
   className = "",
 }: StarfieldCanvasProps) {
@@ -116,6 +119,7 @@ export function StarfieldCanvas({
   const onSceneClickRef = useRef(onSceneClick);
   const onEarthReadyRef = useRef(onEarthReadyChange);
   const onSaturnReadyRef = useRef(onSaturnReadyChange);
+  const onBodyHoverChangeRef = useRef(onBodyHoverChange);
   const [webglUnsupported, setWebglUnsupported] = useState(false);
   const [gargantuaFailed, setGargantuaFailed] = useState(false);
 
@@ -123,7 +127,8 @@ export function StarfieldCanvas({
     onSceneClickRef.current = onSceneClick;
     onEarthReadyRef.current = onEarthReadyChange;
     onSaturnReadyRef.current = onSaturnReadyChange;
-  }, [onEarthReadyChange, onSaturnReadyChange, onSceneClick]);
+    onBodyHoverChangeRef.current = onBodyHoverChange;
+  }, [onBodyHoverChange, onEarthReadyChange, onSaturnReadyChange, onSceneClick]);
 
   const stateRef = useRef({
     introProgress,
@@ -240,7 +245,7 @@ export function StarfieldCanvas({
 
     // Per-body base orientations applied to spinTarget so every body rotates in place around its center
     const baseQuaternions: Record<StageBodyKind, THREE.Quaternion> = {
-      earth: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0.45, 0.1)),
+      earth: new THREE.Quaternion().setFromEuler(new THREE.Euler(...EARTH_BASE_EULER)),
       planetaria: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.36, -0.44, -0.28)),
       "black-hole": new THREE.Quaternion().setFromEuler(
         new THREE.Euler(0, 0, THREE.MathUtils.degToRad(13)),
@@ -424,7 +429,15 @@ export function StarfieldCanvas({
     let startX = 0;
     let startY = 0;
     let tapCancelled = false;
+    let hoveredBody: "planetaria" | "black-hole" | null = null;
     const axisY = new THREE.Vector3(0, 1, 0);
+
+    const updateHoveredBody = (next: "planetaria" | "black-hole" | null) => {
+      if (hoveredBody === next) return;
+      hoveredBody = next;
+      canvas.style.cursor = next ? "pointer" : "";
+      onBodyHoverChangeRef.current?.(next);
+    };
 
     const onPointerDown = (e: PointerEvent) => {
       if (stateRef.current.isIntroActive || !hitTestVisibleBody(e.clientX, e.clientY)) {
@@ -440,6 +453,13 @@ export function StarfieldCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (stateRef.current.isIntroActive || stateRef.current.paused || !onSceneClickRef.current) {
+        updateHoveredBody(null);
+      } else {
+        const hit = hitTestVisibleBody(e.clientX, e.clientY);
+        updateHoveredBody(hit === "planetaria" || hit === "black-hole" ? hit : null);
+      }
+
       if (activePointerId !== e.pointerId || tapCancelled) return;
       if (Math.hypot(e.clientX - startX, e.clientY - startY) >= 6) {
         tapCancelled = true;
@@ -464,10 +484,15 @@ export function StarfieldCanvas({
       }
     };
 
+    const onPointerLeave = () => {
+      updateHoveredBody(null);
+    };
+
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerCancel);
+    canvas.addEventListener("pointerleave", onPointerLeave);
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -496,6 +521,9 @@ export function StarfieldCanvas({
 
     const renderFrame = (now: number) => {
       const s = stateRef.current;
+      if (s.isIntroActive || s.paused || !onSceneClickRef.current) {
+        updateHoveredBody(null);
+      }
       const inDeepSky = s.scrollProgress >= 0.5;
       if (deepSkyResolution !== inDeepSky) resize();
       const layout = currentLayout;
@@ -811,6 +839,8 @@ export function StarfieldCanvas({
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
+      canvas.style.cursor = "";
 
       sunDisc.material.dispose();
       sunDisc.geometry.dispose();

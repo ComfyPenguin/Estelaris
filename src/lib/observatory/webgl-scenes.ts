@@ -164,6 +164,61 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 const STAGE_FOV_RAD = 0.768;
 const STAGE_TAN_HALF_FOV = Math.tan(STAGE_FOV_RAD / 2);
 
+export const EARTH_BASE_EULER: Vec3Tuple = [0.16, 0.45, 0.1];
+export const EARTH_Y_ROTATION = Math.PI + 2 * Math.asin(0.020334109663963318);
+export const EARTH_SUMMER_DECLINATION_DEG = 23.44;
+export const EARTH_SUMMER_SUBSOLAR_LON_DEG = -74;
+
+function rotateVectorX(v: Vec3Tuple, angleRad: number): Vec3Tuple {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c];
+}
+
+function rotateVectorY(v: Vec3Tuple, angleRad: number): Vec3Tuple {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+}
+
+function rotateVectorZ(v: Vec3Tuple, angleRad: number): Vec3Tuple {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+}
+
+function applyEulerXYZ(v: Vec3Tuple, euler: Vec3Tuple): Vec3Tuple {
+  // Matches Three.js default Euler "XYZ" intrinsic order: R = Rx * Ry * Rz
+  return rotateVectorX(rotateVectorY(rotateVectorZ(v, euler[2]), euler[1]), euler[0]);
+}
+
+function normalizeVec3(v: Vec3Tuple): Vec3Tuple {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function earthLatLonToWorldDirection(latDeg: number, lonDeg: number): Vec3Tuple {
+  const latRad = (latDeg * Math.PI) / 180;
+  const u = 0.5 + lonDeg / 360;
+  const phi = u * 2 * Math.PI;
+  const theta = Math.PI / 2 - latRad;
+  // Matches Three.js SphereGeometry equirectangular UV-to-local mapping.
+  const local: Vec3Tuple = [
+    -Math.cos(phi) * Math.sin(theta),
+    Math.cos(theta),
+    Math.sin(phi) * Math.sin(theta),
+  ];
+  return normalizeVec3(applyEulerXYZ(rotateVectorY(local, EARTH_Y_ROTATION), EARTH_BASE_EULER));
+}
+
+export const EARTH_NORTH_POLE_WORLD: Vec3Tuple = normalizeVec3(
+  applyEulerXYZ([0, 1, 0], EARTH_BASE_EULER),
+);
+export const EARTH_SUMMER_SUN_DIRECTION: Vec3Tuple = earthLatLonToWorldDirection(
+  EARTH_SUMMER_DECLINATION_DEG,
+  EARTH_SUMMER_SUBSOLAR_LON_DEG,
+);
+
 /**
  * Computes responsive off-center world placements and camera distances for desktop and mobile,
  * with close orbits for Earth, Saturn, and the left-anchored Gargantua accretion disk.
@@ -173,13 +228,15 @@ export function computeResponsiveStageLayout(aspect: number): ResponsiveStageLay
   const isMobile = safeAspect < 1.0;
 
   // Frame the globe by its upper tangent, with its centre below the viewport.
-  const earthStartDist = Math.max(5.15, (isMobile ? 3.95 : 6.7) / safeAspect);
-  const horizonSlope = STAGE_TAN_HALF_FOV * (isMobile ? 0.14 : 0.7);
+  const narrowT = clamp01((safeAspect - 0.42) / (1.0 - 0.42));
+  const earthStartDist = isMobile ? lerp(7.6, 6.7, narrowT) : Math.max(5.15, 6.7 / safeAspect);
+  const horizonSlope = STAGE_TAN_HALF_FOV * (isMobile ? lerp(0.18, 0.7, narrowT) : 0.7);
+  const earthXMultiplier = isMobile ? lerp(0.45, 0.6, narrowT) : 0.6;
   const normalLength = Math.hypot(1, horizonSlope);
   const earthRadius = 3.2;
   const tangentDepth = earthStartDist - (earthRadius * horizonSlope) / normalLength;
   const earthPos: Vec3Tuple = [
-    tangentDepth * STAGE_TAN_HALF_FOV * safeAspect * (isMobile ? 1.12 : 0.6),
+    tangentDepth * STAGE_TAN_HALF_FOV * safeAspect * earthXMultiplier,
     earthStartDist * horizonSlope - earthRadius * normalLength,
     0,
   ];
@@ -215,9 +272,9 @@ export function computeResponsiveStageLayout(aspect: number): ResponsiveStageLay
     return {
       isMobile: true,
       earthPos,
-      earthRevealPos: [0.92, -2.05, 0],
+      earthRevealPos: [lerp(0.75, 1.85, narrowT), lerp(-1.65, -0.35, narrowT), 0],
       earthStartDist,
-      earthPullDist: Math.max(12.2, 6.4 / safeAspect),
+      earthPullDist: lerp(12.2, 10.6, narrowT),
       earthScale: 1,
       saturnPos,
       saturnDist,
@@ -418,7 +475,8 @@ export function computeScrollPanPositions(
 }
 
 /**
- * Keeps Earth's twilight framing and brings Saturn into alignment with the visible Sun.
+ * Locks Earth's illumination to the Northern Hemisphere summer solstice (`+23.44°` declination)
+ * independently of viewport width, while preserving Saturn's exact planet-to-Sun lighting.
  */
 export function computeSunLightDirection(
   sunPos: Vec3Tuple,
@@ -426,13 +484,26 @@ export function computeSunLightDirection(
   earthVisibility = 0,
   saturnVisibility = 0,
 ): Vec3Tuple {
+  const earthWeight = clamp01(earthVisibility);
+  const saturnWeight = clamp01(saturnVisibility);
   const dx = sunPos[0] - bodyPos[0];
   const dy = sunPos[1] - bodyPos[1];
   const xyMag = Math.hypot(dx, dy) || 1;
-  const framedDepth = xyMag * (0.01 - 0.74 * earthVisibility);
-  const dz = lerp(framedDepth, sunPos[2] - bodyPos[2], saturnVisibility);
-  const len = Math.hypot(dx, dy, dz) || 1;
-  return [dx / len, dy / len, dz / len];
+  const dz = lerp(xyMag * 0.01, sunPos[2] - bodyPos[2], saturnWeight);
+  const bodyDir = normalizeVec3([dx, dy, dz]);
+
+  if (earthWeight <= 0) {
+    return bodyDir;
+  }
+  if (earthWeight >= 1 && saturnWeight <= 0) {
+    return EARTH_SUMMER_SUN_DIRECTION;
+  }
+
+  return normalizeVec3([
+    lerp(bodyDir[0], EARTH_SUMMER_SUN_DIRECTION[0], earthWeight),
+    lerp(bodyDir[1], EARTH_SUMMER_SUN_DIRECTION[1], earthWeight),
+    lerp(bodyDir[2], EARTH_SUMMER_SUN_DIRECTION[2], earthWeight),
+  ]);
 }
 
 /**

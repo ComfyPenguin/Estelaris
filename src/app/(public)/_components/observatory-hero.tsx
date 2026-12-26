@@ -1,20 +1,38 @@
 "use client";
 
-import type { Route } from "next";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useLiveAnnouncer } from "@/components/a11y/live-announcer";
+import { type GalleryActiveFilters } from "@/components/gallery/gallery-filters";
+import { PhotoGallery } from "@/components/gallery/photo-gallery";
+import { OrbitalNav } from "@/components/observatory/orbital-nav";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
-import { OBSERVATORY_CATEGORIES } from "@/lib/observatory/catalog-preview";
-import { STARFIELD_PAN_SPAN, computePanEnvelope } from "@/lib/observatory/pan-curve";
+import {
+  type CelestialCategoryId,
+  OBSERVATORY_CATEGORIES,
+  getCategoryById,
+  normalizeWheelDelta,
+} from "@/lib/observatory/catalog-preview";
+import {
+  POLARIS_CLOSE_GALLERY_EVENT,
+  POLARIS_NAVIGATE_SECTOR_EVENT,
+  type PolarisNavigateSectorDetail,
+  dispatchPolarisStageChange,
+} from "@/lib/observatory/navigation-events";
+import {
+  STARFIELD_PAN_SPAN,
+  computePanEnvelope,
+  computeWarpIntensity,
+} from "@/lib/observatory/pan-curve";
+import { parsePublishedPhotosSearchParams, slugSchema } from "@/lib/schemas/photos";
 
-const INTRO_DURATION_SECONDS = 5.4;
-const DEEP_SKY_DURATION_SECONDS = 2.1;
+const INTRO_DURATION_SECONDS = 4.2;
+const DEEP_SKY_DURATION_SECONDS = 2.0;
+const GALLERY_REALM_SWITCH_SECONDS = 1.45;
 type Stop = 0 | 1 | 2; // Earth, Saturn, deep sky
 
 const Galaxy = dynamic(() => import("@/components/observatory/galaxy"), { ssr: false });
@@ -33,42 +51,207 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+interface InitialStageState {
+  readonly stop: Stop;
+  readonly blackHole: boolean;
+  readonly galleryRealm: CelestialCategoryId | null;
+  readonly galleryFilters: GalleryActiveFilters;
+  readonly galleryCaptureSlug: string | null;
+}
+
+function resolveStageFromSearchParams(params: URLSearchParams): InitialStageState {
+  const escena = params.get("escena");
+  const vista = params.get("vista");
+  const tipo = params.get("tipo") ?? params.get("category");
+  const rawCaptura = params.get("captura");
+  const parsedCaptura = rawCaptura ? slugSchema.safeParse(rawCaptura) : null;
+  const galleryCaptureSlug =
+    vista === "galeria" && parsedCaptura?.success ? parsedCaptura.data : null;
+
+  const parsed = parsePublishedPhotosSearchParams(params);
+  const galleryFilters: GalleryActiveFilters = parsed.success
+    ? {
+        category: parsed.data.category,
+        constellation: parsed.data.constellation,
+        query: parsed.data.query,
+      }
+    : {};
+
+  if (escena === "cielo-profundo") {
+    return {
+      stop: 2,
+      blackHole: true,
+      galleryRealm: vista === "galeria" ? "cielo-profundo" : null,
+      galleryFilters,
+      galleryCaptureSlug,
+    };
+  }
+
+  if (escena === "planetaria") {
+    return {
+      stop: 1,
+      blackHole: false,
+      galleryRealm: vista === "galeria" ? "planetaria" : null,
+      galleryFilters,
+      galleryCaptureSlug,
+    };
+  }
+
+  if (vista === "galeria") {
+    const isPlanetary = tipo === "planetaria";
+    return {
+      stop: isPlanetary ? 1 : 2,
+      blackHole: !isPlanetary,
+      galleryRealm: isPlanetary ? "planetaria" : "cielo-profundo",
+      galleryFilters,
+      galleryCaptureSlug,
+    };
+  }
+
+  return {
+    stop: 0,
+    blackHole: false,
+    galleryRealm: null,
+    galleryFilters,
+    galleryCaptureSlug: null,
+  };
+}
+
+function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT"
+  );
+}
+
 /**
  * Interactive Spanish observatory hero driving the continuous WebGL voyage:
- * Earth orbit -> Saturn (Planetario) -> Black Hole (Cielo profundo).
+ * Earth orbit -> Saturn (Planetario) -> Black Hole (Cielo profundo),
+ * with an embedded realm-isolated gallery entering directly within the scene.
  */
 export function ObservatoryHero() {
-  const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialStage = resolveStageFromSearchParams(new URLSearchParams(searchParams.toString()));
+
   const reducedMotion = useReducedMotion();
   const { announce } = useLiveAnnouncer();
 
-  const [destination, setDestination] = useState<Stop>(0);
-  const [progress, setProgress] = useState<number>(0);
-  const progressRef = useRef<number>(0);
+  const [destination, setDestination] = useState<Stop>(initialStage.stop);
+  const destinationRef = useRef<Stop>(initialStage.stop);
+  const [progress, setProgress] = useState<number>(initialStage.stop);
+  const progressRef = useRef<number>(initialStage.stop);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const galleryHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusOnArrival = useRef(false);
-  const [blackHoleRequested, setBlackHoleRequested] = useState(false);
+  const pendingGalleryOnArrivalRef = useRef<CelestialCategoryId | null>(null);
+  const isGalleryOpenRef = useRef<boolean>(initialStage.galleryRealm !== null);
+  const reducedMotionRef = useRef(reducedMotion);
+  const lastWheelFlightRef = useRef(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [blackHoleRequested, setBlackHoleRequested] = useState(initialStage.blackHole);
   const [earthReady, setEarthReady] = useState(false);
   const [saturnReady, setSaturnReady] = useState(false);
-  const [pauseOverride, setPauseOverride] = useState<boolean | null>(null);
-  const [showCredits, setShowCredits] = useState(false);
+  const [hoveredBody, setHoveredBody] = useState<"planetaria" | "black-hole" | null>(null);
+  const [travelDirection, setTravelDirection] = useState<-1 | 1>(1);
+  const [gallerySlideDirection, setGallerySlideDirection] = useState<-1 | 0 | 1>(0);
+  const [warpPulse, setWarpPulse] = useState<{
+    nonce: number;
+    strength: number;
+    direction: "forward" | "backward";
+  }>({
+    nonce: 0,
+    strength: 0,
+    direction: "forward",
+  });
+
+  const [activeGalleryRealm, setActiveGalleryRealm] = useState<CelestialCategoryId | null>(
+    initialStage.galleryRealm,
+  );
+  const [galleryInitialFilters, setGalleryInitialFilters] = useState<GalleryActiveFilters>(
+    initialStage.galleryFilters,
+  );
+  const [galleryCaptureSlug, setGalleryCaptureSlug] = useState<string | null>(
+    initialStage.galleryCaptureSlug,
+  );
+
   const isTraveling = progress !== destination;
   const introProgress = Math.min(progress, 1);
   const scrollProgress = Math.max(0, progress - 1);
   const isIntroActive = progress < 1;
   const isDeepSky = scrollProgress >= 0.5;
   const current = isDeepSky ? OBSERVATORY_CATEGORIES[1]! : OBSERVATORY_CATEGORIES[0]!;
-  const effectivePaused = pauseOverride ?? reducedMotion;
+  const isGalleryOpen = activeGalleryRealm !== null;
   const showEarthPoster = isIntroActive && !earthReady;
   const showSaturnPoster = !isIntroActive && !isDeepSky && !saturnReady;
   const showPoster = showEarthPoster || showSaturnPoster;
 
   useEffect(() => {
+    destinationRef.current = destination;
+  }, [destination]);
+
+  useEffect(() => {
+    reducedMotionRef.current = reducedMotion;
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    isGalleryOpenRef.current = activeGalleryRealm !== null;
+    dispatchPolarisStageChange(activeGalleryRealm ?? "explorador");
+  }, [activeGalleryRealm]);
+
+  const triggerWarpPulse = useCallback((strength: number, direction: "forward" | "backward") => {
+    if (reducedMotionRef.current) return;
+    setWarpPulse((prev) => ({
+      nonce: prev.nonce + 1,
+      strength,
+      direction,
+    }));
+  }, []);
+
+  const activateGalleryOverlay = useCallback(
+    (realm: CelestialCategoryId, pulseStrength: number) => {
+      setGallerySlideDirection(0);
+      setGalleryCaptureSlug(null);
+      setGalleryInitialFilters({
+        category: realm === "planetaria" ? "planetaria" : "cielo-profundo",
+      });
+      setActiveGalleryRealm(realm);
+      isGalleryOpenRef.current = true;
+      if (pulseStrength > 0) {
+        triggerWarpPulse(pulseStrength, "forward");
+      }
+      if (typeof window !== "undefined") {
+        window.history.pushState(null, "", `/?escena=${realm}&vista=galeria`);
+      }
+      announce(
+        realm === "planetaria"
+          ? "Galería de planetario abierta"
+          : "Galería de cielo profundo abierta",
+      );
+      window.requestAnimationFrame(() => {
+        galleryHeadingRef.current?.focus({ preventScroll: true });
+      });
+    },
+    [announce, triggerWarpPulse],
+  );
+
+  useEffect(() => {
     const from = progressRef.current;
     if (from === destination) return;
+
+    const span = Math.abs(destination - from);
     const duration = reducedMotion
       ? 180
-      : 1000 * (from < 1 ? INTRO_DURATION_SECONDS : DEEP_SKY_DURATION_SECONDS);
+      : isGalleryOpenRef.current
+        ? 1000 * GALLERY_REALM_SWITCH_SECONDS
+        : span > 1
+          ? 1000 * (INTRO_DURATION_SECONDS * 0.72 + DEEP_SKY_DURATION_SECONDS * 0.85)
+          : 1000 *
+            (from < 1 || destination < 1 ? INTRO_DURATION_SECONDS : DEEP_SKY_DURATION_SECONDS);
+
     let started: number | undefined;
     let frame = 0;
     const tick = (now: number) => {
@@ -77,51 +260,267 @@ export function ObservatoryHero() {
       const next = elapsed === 1 ? destination : from + (destination - from) * elapsed;
       progressRef.current = next;
       setProgress(next);
-      if (elapsed < 1) frame = requestAnimationFrame(tick);
-      else announce(destination === 2 ? "Cielo profundo" : "Planetario");
+      if (elapsed < 1) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        const pendingRealm = pendingGalleryOnArrivalRef.current;
+        pendingGalleryOnArrivalRef.current = null;
+        if (pendingRealm && destination !== 0) {
+          activateGalleryOverlay(pendingRealm, 0.36);
+        } else {
+          announce(destination === 2 ? "Cielo profundo" : "Planetario");
+        }
+      }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [announce, destination, reducedMotion]);
+  }, [activateGalleryOverlay, announce, destination, reducedMotion]);
 
   useEffect(() => {
-    if (focusOnArrival.current && !isTraveling) {
+    if (focusOnArrival.current && !isTraveling && !isGalleryOpen) {
       headingRef.current?.focus({ preventScroll: true });
       focusOnArrival.current = false;
     }
-  }, [isTraveling]);
+  }, [isGalleryOpen, isTraveling]);
 
-  function travelTo(next: Stop) {
-    if (isTraveling) return;
+  const closeGallery = useCallback(() => {
+    pendingGalleryOnArrivalRef.current = null;
+    setGallerySlideDirection(0);
+    setActiveGalleryRealm(null);
+    isGalleryOpenRef.current = false;
+    setGalleryInitialFilters({});
+    setGalleryCaptureSlug(null);
+    triggerWarpPulse(0.32, "backward");
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "/");
+    }
+    announce("Regresando a la escena orbital");
+    window.requestAnimationFrame(() => {
+      headingRef.current?.focus({ preventScroll: true });
+    });
+  }, [announce, triggerWarpPulse]);
+
+  const openGallery = useCallback(
+    (realm: CelestialCategoryId) => {
+      if (isTraveling || isIntroActive) return;
+      pendingGalleryOnArrivalRef.current = null;
+      activateGalleryOverlay(realm, 0.46);
+    },
+    [activateGalleryOverlay, isIntroActive, isTraveling],
+  );
+
+  const switchGalleryRealm = useCallback(
+    (nextRealm: CelestialCategoryId, nextFilters?: GalleryActiveFilters) => {
+      const nextStop: Stop = nextRealm === "cielo-profundo" ? 2 : 1;
+      const dir: -1 | 1 = nextStop >= progressRef.current ? 1 : -1;
+      pendingGalleryOnArrivalRef.current = null;
+      setGallerySlideDirection(dir);
+      setTravelDirection(dir);
+      if (nextRealm === "cielo-profundo") {
+        setBlackHoleRequested(true);
+      }
+      if (reducedMotionRef.current) {
+        progressRef.current = nextStop;
+        setProgress(nextStop);
+      }
+      destinationRef.current = nextStop;
+      setDestination(nextStop);
+
+      const resolvedFilters: GalleryActiveFilters = {
+        category:
+          nextFilters?.category ?? (nextRealm === "planetaria" ? "planetaria" : "cielo-profundo"),
+        constellation: nextFilters?.constellation,
+        query: nextFilters?.query,
+      };
+      setGalleryCaptureSlug(null);
+      setGalleryInitialFilters(resolvedFilters);
+      setActiveGalleryRealm(nextRealm);
+      isGalleryOpenRef.current = true;
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams({
+          escena: nextRealm,
+          vista: "galeria",
+        });
+        if (resolvedFilters.query) params.set("q", resolvedFilters.query);
+        if (resolvedFilters.constellation)
+          params.set("constellation", resolvedFilters.constellation);
+        window.history.replaceState(null, "", `/?${params.toString()}`);
+      }
+      announce(
+        nextRealm === "planetaria"
+          ? "Cambiado a galería de planetario"
+          : "Cambiado a galería de cielo profundo",
+      );
+    },
+    [announce],
+  );
+
+  const travelTo = useCallback((next: Stop) => {
+    if (progressRef.current !== destinationRef.current) return;
     focusOnArrival.current = true;
+    setTravelDirection(next >= progressRef.current ? 1 : -1);
     if (next === 2) setBlackHoleRequested(true);
+    destinationRef.current = next;
     setDestination(next);
-  }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      pendingGalleryOnArrivalRef.current = null;
+      const next = resolveStageFromSearchParams(new URLSearchParams(window.location.search));
+      if (next.stop === 2) setBlackHoleRequested(true);
+      if (next.stop > 0) {
+        progressRef.current = next.stop;
+        setProgress(next.stop);
+        destinationRef.current = next.stop;
+        setDestination(next.stop);
+      }
+      setGallerySlideDirection(0);
+      setActiveGalleryRealm(next.galleryRealm);
+      isGalleryOpenRef.current = next.galleryRealm !== null;
+      setGalleryInitialFilters(next.galleryFilters);
+      setGalleryCaptureSlug(next.galleryCaptureSlug);
+    };
+
+    const handleResetToExplorer = () => {
+      pendingGalleryOnArrivalRef.current = null;
+      setGallerySlideDirection(0);
+      if (isGalleryOpenRef.current) {
+        triggerWarpPulse(0.32, "backward");
+      }
+      setActiveGalleryRealm(null);
+      isGalleryOpenRef.current = false;
+      setGalleryInitialFilters({});
+      setGalleryCaptureSlug(null);
+      if (window.location.search) {
+        window.history.replaceState(null, "", "/");
+      }
+    };
+
+    const handleNavigateSector = (event: Event) => {
+      const detail = (event as CustomEvent<PolarisNavigateSectorDetail>).detail;
+      const targetRealm = detail?.realm;
+      if (!targetRealm) return;
+
+      if (isGalleryOpenRef.current) {
+        switchGalleryRealm(targetRealm);
+        return;
+      }
+
+      const targetStop: Stop = targetRealm === "cielo-profundo" ? 2 : 1;
+      if (progressRef.current === targetStop && destinationRef.current === targetStop) {
+        activateGalleryOverlay(targetRealm, 0.46);
+        return;
+      }
+
+      pendingGalleryOnArrivalRef.current = targetRealm;
+      setTravelDirection(targetStop >= progressRef.current ? 1 : -1);
+      if (targetStop === 2) {
+        setBlackHoleRequested(true);
+      }
+      destinationRef.current = targetStop;
+      setDestination(targetStop);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener(POLARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
+    window.addEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener(POLARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
+      window.removeEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
+    };
+  }, [activateGalleryOverlay, switchGalleryRealm, triggerWarpPulse]);
+
+  useEffect(() => {
+    if (!isGalleryOpen) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        !document.querySelector('[role="dialog"]') &&
+        !document.querySelector('[role="listbox"]')
+      ) {
+        closeGallery();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [closeGallery, isGalleryOpen]);
+
+  useEffect(() => {
+    if (isIntroActive || isGalleryOpen || isTraveling) return undefined;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isEditableKeyboardTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"], [role="listbox"]')) return;
+
+      if (event.key === "ArrowRight" && destinationRef.current !== 2) {
+        event.preventDefault();
+        travelTo(2);
+      } else if (event.key === "ArrowLeft" && destinationRef.current !== 1) {
+        event.preventDefault();
+        travelTo(1);
+      }
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      if (document.querySelector('[role="dialog"], [role="listbox"]')) return;
+      const now = performance.now();
+      if (now - lastWheelFlightRef.current < 420) return;
+      const delta = normalizeWheelDelta(event.deltaX, event.deltaY, event.deltaMode);
+      if (Math.abs(delta) < 36) return;
+
+      if (delta > 0 && destinationRef.current !== 2) {
+        lastWheelFlightRef.current = now;
+        travelTo(2);
+      } else if (delta < 0 && destinationRef.current !== 1) {
+        lastWheelFlightRef.current = now;
+        travelTo(1);
+      }
+    };
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        touchStartRef.current = null;
+        return;
+      }
+      const touch = event.touches[0];
+      if (!touch) return;
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    };
+
+    const handleTouchEnd = (event: TouchEvent) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dx) <= 56 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+
+      if (dx < 0 && destinationRef.current !== 2) {
+        travelTo(2);
+      } else if (dx > 0 && destinationRef.current !== 1) {
+        travelTo(1);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchend", handleTouchEnd);
+    };
+  }, [isGalleryOpen, isIntroActive, isTraveling, travelTo]);
 
   const photoCategory = isDeepSky ? "cielo profundo" : "planetas";
-  function handleOpenGallery() {
-    router.push(`/capturas?tipo=${current.id}` as Route);
-  }
-
-  const togglePause = () => {
-    const nextPaused = !effectivePaused;
-    setPauseOverride(nextPaused);
-    announce(nextPaused ? "Rotación WebGL en pausa" : "Rotación WebGL reanudada");
-  };
-
-  const introPhaseLabel =
-    introProgress < 0.34
-      ? "ÓRBITA BAJA · LIMBO TERRESTRE"
-      : introProgress < 0.72
-        ? "TRÁNSITO INTERPLANETARIO"
-        : "APROXIMACIÓN ORBITAL · SATURNO";
-
-  const introTelemetryLabel =
-    introProgress < 0.34
-      ? "SECUENCIA DE ENTRADA · PULSO ORBITAL"
-      : introProgress < 0.72
-        ? "RUMBO A SATURNO · SISTEMA SOLAR EXTERIOR"
-        : "RA 23h 14m · DEC -06° 42′ · PLANETARIO";
 
   const isCruisingToSaturn = !reducedMotion && introProgress > 0.32 && introProgress < 0.92;
   const saturnScrimOpacity = 1 - smoothstep(0.03, 0.2, scrollProgress);
@@ -134,10 +533,22 @@ export function ObservatoryHero() {
     isTraveling && !isIntroActive && !reducedMotion
       ? panEnvelope.panSpeed * starfieldPanDirection
       : 0;
+  const starfieldWarpIntensity = computeWarpIntensity({
+    introProgress,
+    scrollProgress,
+    isIntroActive,
+    isTraveling,
+    reducedMotion,
+  });
 
   const transition = reducedMotion
     ? { duration: 0 }
-    : { duration: 0.42, ease: [0.22, 1, 0.36, 1] as const };
+    : { duration: 0.44, ease: [0.16, 1, 0.3, 1] as const };
+
+  const galleryCategoryMeta = activeGalleryRealm ? getCategoryById(activeGalleryRealm) : null;
+  const activeBodyKind = isDeepSky ? "black-hole" : "planetaria";
+  const isHoveringActiveBody =
+    !isIntroActive && !isTraveling && !isGalleryOpen && hoveredBody === activeBodyKind;
 
   return (
     <section
@@ -152,13 +563,17 @@ export function ObservatoryHero() {
           className="pointer-events-none absolute inset-0"
           panOffset={starfieldPanOffset}
           panVelocity={starfieldPanVelocity}
+          warpIntensity={starfieldWarpIntensity}
+          warpPulseNonce={warpPulse.nonce}
+          warpPulseStrength={warpPulse.strength}
+          direction={warpPulse.direction}
           density={1.15}
           glowIntensity={0.2}
           flareIntensity={0}
           starSpeed={0}
           mouseRepulsion={false}
           clickWarp={false}
-          hueShift={190}
+          hueShift={40}
           starSize={0.3}
           twinkleIntensity={0.16}
           speed={0.02}
@@ -167,21 +582,44 @@ export function ObservatoryHero() {
           mouseInteraction={false}
           intro={false}
           transparent={false}
-          disableAnimation={effectivePaused || reducedMotion || showPoster}
+          disableAnimation={reducedMotion || showPoster}
           dpr={1}
         />
-        {/* Shared 3D WebGL stage */}
-        <div className="absolute inset-0">
+
+        {/* Shared 3D WebGL stage receding smoothly when the integrated gallery opens */}
+        <motion.div
+          animate={
+            isGalleryOpen
+              ? reducedMotion
+                ? { opacity: 0.82 }
+                : { opacity: isTraveling ? 0.94 : 0.86, scale: 1.085 }
+              : { opacity: 1, scale: 1 }
+          }
+          transition={
+            reducedMotion
+              ? { duration: 0 }
+              : {
+                  duration: isGalleryOpen ? 0.58 : 0.44,
+                  ease: [0.16, 1, 0.3, 1],
+                }
+          }
+          className="absolute inset-0 will-change-transform"
+        >
           <DynamicStarfieldCanvas
             introProgress={introProgress}
             isIntroActive={isIntroActive}
             scrollProgress={scrollProgress}
             blackHoleRequested={blackHoleRequested}
-            paused={effectivePaused || showPoster}
+            paused={reducedMotion || showPoster || (isGalleryOpen && !isTraveling)}
             reducedMotion={reducedMotion}
             onEarthReadyChange={setEarthReady}
             onSaturnReadyChange={setSaturnReady}
-            onSceneClick={isIntroActive || isTraveling ? undefined : handleOpenGallery}
+            onBodyHoverChange={setHoveredBody}
+            onSceneClick={
+              isIntroActive || isTraveling || isGalleryOpen
+                ? undefined
+                : () => openGallery(current.id)
+            }
           />
           {showEarthPoster && (
             <picture className="pointer-events-none absolute inset-0 bg-black">
@@ -213,42 +651,37 @@ export function ObservatoryHero() {
               />
             </picture>
           )}
-        </div>
+        </motion.div>
 
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.55),transparent_65%)] mask-[linear-gradient(180deg,transparent_24%,black_38%)]"
-          style={{ opacity: saturnScrimOpacity }}
+          style={{ opacity: isGalleryOpen ? 0 : saturnScrimOpacity }}
         />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[linear-gradient(0deg,rgba(0,0,0,0.92)_20%,transparent_54%)] md:bg-[radial-gradient(ellipse_at_100%_75%,rgba(0,0,0,0.72),transparent_55%)]"
-          style={{ opacity: deepSkyScrimOpacity }}
+          style={{ opacity: isGalleryOpen ? 0 : deepSkyScrimOpacity }}
         />
 
-        <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-between px-4 pt-20 pb-6 sm:px-8 sm:pt-24 sm:pb-8">
-          {/* Top observatory HUD strip */}
-          <div className="text-muted-foreground type-telemetry flex flex-wrap items-center justify-between gap-3 text-[11px] tracking-[0.14em] uppercase text-shadow-[0_1px_3px_black,0_0_6px_black]">
-            <span>{isIntroActive ? introPhaseLabel : current.targetSample}</span>
-            <span>
-              {isIntroActive
-                ? introTelemetryLabel
-                : `RA ${current.ra} · DEC ${current.dec} · FOV ${current.fov} · ${current.optics}`}
-            </span>
-          </div>
-
+        <div
+          hidden={isGalleryOpen}
+          className="pointer-events-none relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-between px-4 pt-20 pb-6 sm:px-8 sm:pt-24 sm:pb-8"
+        >
           {/* Asymmetric off-center editorial copy kept clear of Earth, Saturn, Black Hole, and Sun */}
           {isIntroActive ? (
             <div className="mt-24 mb-auto flex max-w-md flex-col items-start text-left sm:mt-20 md:my-auto md:pt-12">
               <div
-                className={`flex flex-col items-start transition-opacity duration-500 ${
-                  isCruisingToSaturn ? "pointer-events-none opacity-0" : "opacity-100"
+                className={`flex flex-col items-start transition-all duration-500 ${
+                  isCruisingToSaturn
+                    ? "pointer-events-none -translate-y-1.5 scale-[0.96] opacity-0"
+                    : "translate-y-0 scale-100 opacity-100"
                 }`}
               >
                 <h1 className="font-display text-foreground type-display text-3xl font-semibold sm:text-5xl">
                   Del observatorio terrestre al cielo profundo
                 </h1>
-                <p className="text-secondary-foreground/90 type-body mt-4 max-w-sm text-sm sm:text-base">
+                <p className="text-muted-foreground type-body mt-4 max-w-sm text-sm sm:text-base">
                   El viaje al observatorio comienza en la órbita terrestre.
                 </p>
               </div>
@@ -258,7 +691,7 @@ export function ObservatoryHero() {
                   variant="outline"
                   disabled={isTraveling}
                   onClick={() => travelTo(1)}
-                  className="border-primary/45 bg-background/70 hover:bg-accent text-foreground backdrop-blur-md"
+                  className="border-primary/50 bg-card/65 hover:bg-accent text-primary hover:text-foreground backdrop-blur-xl"
                 >
                   {isTraveling ? "En tránsito a Saturno…" : "Entrar al observatorio"}
                 </Button>
@@ -275,15 +708,15 @@ export function ObservatoryHero() {
             >
               <motion.div
                 key={current.id}
-                initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={reducedMotion ? false : { opacity: 0, x: travelDirection * 22 }}
+                animate={{ opacity: 1, x: 0 }}
                 transition={transition}
                 className={`flex flex-col items-start ${isDeepSky ? "md:items-end" : ""}`}
               >
                 <h1
                   ref={headingRef}
                   tabIndex={-1}
-                  className={`font-display text-foreground type-display font-semibold uppercase outline-none ${
+                  className={`font-display text-foreground type-display font-semibold uppercase focus:outline-none focus-visible:outline-none ${
                     isDeepSky
                       ? "text-[clamp(1.625rem,8.5vw,2.25rem)] max-md:leading-tight md:text-5xl"
                       : "text-4xl sm:text-5xl"
@@ -291,7 +724,7 @@ export function ObservatoryHero() {
                 >
                   {current.title}
                 </h1>
-                <p className="text-primary/90 mt-1.5 text-sm font-medium tracking-wide">
+                <p className="text-muted-foreground mt-1.5 text-sm font-medium tracking-wide">
                   {current.subtitle}
                 </p>
               </motion.div>
@@ -301,134 +734,173 @@ export function ObservatoryHero() {
                   isDeepSky ? "md:justify-end" : ""
                 }`}
               >
-                <Link
-                  href={{ pathname: "/capturas", query: { tipo: current.id } }}
-                  aria-disabled={isTraveling || undefined}
-                  tabIndex={isTraveling ? -1 : undefined}
-                  onClick={(event) => {
-                    if (isTraveling) event.preventDefault();
-                  }}
-                  className={`bg-primary text-primary-foreground hover:bg-primary/90 inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold shadow-sm transition-colors duration-150 ${
-                    isTraveling ? "pointer-events-none opacity-60" : ""
+                <button
+                  type="button"
+                  disabled={isTraveling}
+                  onClick={() => openGallery(current.id)}
+                  className={`bg-primary text-primary-foreground hover:bg-foreground inline-flex min-h-11 items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold shadow-sm transition-all duration-150 ${
+                    isHoveringActiveBody
+                      ? "ring-primary/50 ring-offset-background ring-2 ring-offset-2"
+                      : ""
                   }`}
                 >
                   <span>{`Ver fotos de ${photoCategory}`}</span>
                   <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
+                </button>
               </div>
             </div>
           )}
 
-          <div className="pointer-events-auto flex flex-wrap-reverse items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={effectivePaused}
-                onClick={togglePause}
-                className="border-border/70 bg-background/65 text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-md transition-colors duration-150"
-              >
-                {effectivePaused ? (
-                  <>
-                    <Play className="size-3.5" aria-hidden="true" />
-                    <span>Reanudar escena</span>
-                  </>
-                ) : (
-                  <>
-                    <Pause className="size-3.5" aria-hidden="true" />
-                    <span>Pausar escena</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-expanded={showCredits}
-                aria-controls="observatory-model-credits"
-                onClick={() => setShowCredits((prev) => !prev)}
-                className="border-border/70 bg-background/65 text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-md transition-colors duration-150"
-              >
-                <span>Créditos 3D</span>
-              </button>
+          {!isIntroActive && (
+            <div className="pointer-events-none flex items-center justify-center">
+              <OrbitalNav
+                scrollProgress={scrollProgress}
+                isDeepSky={isDeepSky}
+                isTraveling={isTraveling}
+                reducedMotion={reducedMotion}
+                onSelectStop={(stop) => travelTo(stop)}
+              />
             </div>
-            {!isIntroActive && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isTraveling}
-                onClick={() => travelTo(isDeepSky ? 1 : 2)}
-                className="bg-background/75 ml-auto backdrop-blur-md"
-              >
-                {isDeepSky && <ArrowLeft aria-hidden="true" />}
-                {isTraveling
-                  ? "En tránsito…"
-                  : isDeepSky
-                    ? "Volver a Saturno"
-                    : "Ir a cielo profundo"}
-                {!isDeepSky && <ArrowRight aria-hidden="true" />}
-              </Button>
-            )}
-          </div>
-
-          {showCredits && (
-            <aside
-              id="observatory-model-credits"
-              aria-label="Atribución de modelos 3D"
-              className="border-border/80 bg-background/90 text-secondary-foreground pointer-events-auto absolute right-4 bottom-20 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-xl border p-4 text-xs shadow-lg backdrop-blur-xl sm:right-8 sm:bottom-24"
-            >
-              <p className="text-foreground font-medium">
-                Modelos 3D bajo licencia{" "}
-                <a
-                  href="https://creativecommons.org/licenses/by/4.0/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary underline-offset-4 hover:underline"
-                >
-                  CC-BY-4.0
-                </a>
-              </p>
-              <ul className="text-muted-foreground mt-2.5 space-y-1.5">
-                <li>
-                  Tierra y Luna (versión optimizada):{" "}
-                  <a
-                    href="https://sketchfab.com/3d-models/earth-moon-8k-our-only-home-7d4d3a2df14c4b60a2b2e3546653f94a"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
-                  >
-                    ADITYA 3D
-                  </a>{" "}
-                  (CC-BY-4.0)
-                </li>
-                <li>
-                  Luces nocturnas:{" "}
-                  <a
-                    href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
-                  >
-                    NASA · Black Marble 2016
-                  </a>
-                </li>
-                <li>
-                  Saturno con texturas adaptadas de{" "}
-                  <a
-                    href="https://sketchfab.com/3d-models/saturn-c09a1970148c43ad99db134a9d6d00b5"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
-                  >
-                    Nestaeric
-                  </a>{" "}
-                  (CC-BY-4.0)
-                </li>
-              </ul>
-              <p className="text-muted-foreground mt-2.5">
-                Gargantua · Renderizado procedimental de Polaris
-              </p>
-            </aside>
           )}
         </div>
+
+        {/* Continuous in-scene animated gallery overlay with dedicated non-scrolling frosted backdrop */}
+        <AnimatePresence>
+          {activeGalleryRealm && galleryCategoryMeta && (
+            <motion.div
+              key="gallery-backdrop"
+              aria-hidden="true"
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: isTraveling && !reducedMotion ? 0.62 : 1 }}
+              exit={{
+                opacity: 0,
+                transition: reducedMotion ? { duration: 0 } : { duration: 0.24 },
+              }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.36, ease: "easeOut" }}
+              className="bg-background/44 pointer-events-none fixed inset-0 z-30 backdrop-blur-md"
+            />
+          )}
+          {activeGalleryRealm && galleryCategoryMeta && (
+            <motion.div
+              key="gallery-scroll-shell"
+              role="region"
+              aria-label={
+                activeGalleryRealm === "planetaria"
+                  ? "Galería de planetario"
+                  : "Galería de cielo profundo"
+              }
+              initial={reducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{
+                opacity: 0,
+                transition: reducedMotion ? { duration: 0 } : { duration: 0.22 },
+              }}
+              transition={reducedMotion ? { duration: 0 } : { duration: 0.28, ease: "easeOut" }}
+              className="fixed inset-0 z-30 overflow-y-auto"
+            >
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeGalleryRealm}
+                  initial={
+                    reducedMotion
+                      ? false
+                      : gallerySlideDirection !== 0
+                        ? { opacity: 0, x: gallerySlideDirection * 44, scale: 0.985 }
+                        : { opacity: 0, y: 18, scale: 0.968 }
+                  }
+                  animate={{ opacity: 1, x: 0, scale: 1, y: 0 }}
+                  exit={
+                    reducedMotion
+                      ? { opacity: 0 }
+                      : gallerySlideDirection !== 0
+                        ? {
+                            opacity: 0,
+                            x: -gallerySlideDirection * 32,
+                            scale: 0.985,
+                            transition: { duration: 0.22, ease: "easeIn" },
+                          }
+                        : {
+                            opacity: 0,
+                            y: 12,
+                            scale: 0.98,
+                            transition: { duration: 0.2, ease: "easeIn" },
+                          }
+                  }
+                  transition={
+                    reducedMotion ? { duration: 0 } : { duration: 0.38, ease: [0.16, 1, 0.3, 1] }
+                  }
+                  className="mx-auto max-w-[1520px] space-y-4 px-3 pt-18 pb-14 sm:px-6 sm:pt-20"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={closeGallery}
+                        className="bg-card/65 rounded-full backdrop-blur-xl"
+                      >
+                        <ArrowLeft className="size-4" aria-hidden="true" />
+                        <span>
+                          {activeGalleryRealm === "planetaria"
+                            ? "Volver a Saturno"
+                            : "Volver a cielo profundo"}
+                        </span>
+                      </Button>
+
+                      <h2
+                        ref={galleryHeadingRef}
+                        tabIndex={-1}
+                        className="font-display text-foreground type-display text-xl font-semibold uppercase text-shadow-[0_1px_10px_rgba(16,17,20,0.75)] focus:outline-none focus-visible:outline-none sm:text-2xl"
+                      >
+                        {galleryCategoryMeta.title}
+                      </h2>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        switchGalleryRealm(
+                          activeGalleryRealm === "planetaria" ? "cielo-profundo" : "planetaria",
+                        )
+                      }
+                      className="group bg-card/65 rounded-full backdrop-blur-xl"
+                    >
+                      {activeGalleryRealm === "cielo-profundo" && (
+                        <ArrowLeft
+                          className="size-4 transition-transform duration-200 group-hover:-translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {activeGalleryRealm === "planetaria"
+                          ? "Ir a Cielo profundo"
+                          : "Ir a Planetario"}
+                      </span>
+                      {activeGalleryRealm === "planetaria" && (
+                        <ArrowRight
+                          className="size-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </Button>
+                  </div>
+
+                  <PhotoGallery
+                    key={activeGalleryRealm}
+                    realm={activeGalleryRealm}
+                    initialFilters={galleryInitialFilters}
+                    initialCaptureSlug={galleryCaptureSlug}
+                    onSwitchRealm={switchGalleryRealm}
+                    onClose={closeGallery}
+                  />
+                </motion.div>
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );

@@ -8,6 +8,7 @@ import {
   setGroupOpacity,
   updateModelSunDirection,
 } from "@/lib/observatory/three-stage";
+import { EARTH_BASE_EULER, EARTH_NORTH_POLE_WORLD } from "@/lib/observatory/webgl-scenes";
 
 function textures() {
   return {
@@ -41,6 +42,12 @@ describe("Earth in the observatory", () => {
 
     const highStats = computeModelStats(pivot);
     const mobileStats = computeModelStats(mobile.pivot);
+    const threeNorthPole = new THREE.Vector3(0, 1, 0).applyEuler(
+      new THREE.Euler(...EARTH_BASE_EULER),
+    );
+    expect(threeNorthPole.distanceTo(new THREE.Vector3(...EARTH_NORTH_POLE_WORLD))).toBeLessThan(
+      1e-6,
+    );
     expect(highStats.instances).toBe(0);
     expect(highStats.meshCount).toBe(4);
     expect(highStats.triangles).toBeLessThan(45_000);
