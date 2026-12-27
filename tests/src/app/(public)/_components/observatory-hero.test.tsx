@@ -534,7 +534,7 @@ describe("ObservatoryHero", () => {
     }
   });
 
-  it("drives radial Galaxy warp intensity during Earth-to-Saturn launch unless reduced motion is enabled", async () => {
+  it("keeps Galaxy starfield calm without warp or pan sliding during Earth-to-Saturn launch", async () => {
     renderHero();
     const galaxy = await screen.findByTestId("mock-galaxy");
     const canvas = await screen.findByTestId("mock-starfield-canvas");
@@ -542,15 +542,23 @@ describe("ObservatoryHero", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     fireEvent.click(screen.getByRole("button", { name: "Entrar al observatorio" }));
 
-    for (let i = 0; i < 140; i++) {
-      act(() => {
-        vi.advanceTimersByTime(16);
-      });
-    }
+    let elapsedFrames = 0;
+    for (const targetFrame of [40, 110, 170]) {
+      while (elapsedFrames < targetFrame) {
+        act(() => {
+          vi.advanceTimersByTime(16);
+        });
+        elapsedFrames++;
+      }
 
-    expect(Number(canvas.dataset.intro)).toBeGreaterThan(0.45);
-    expect(Number(canvas.dataset.intro)).toBeLessThan(0.75);
-    expect(Number(galaxy.dataset.warpIntensity)).toBeGreaterThan(0.5);
+      const intro = Number(canvas.dataset.intro);
+      expect(intro).toBeGreaterThan(0);
+      expect(intro).toBeLessThan(1);
+      expect(galaxy.dataset.warpIntensity).toBe("0");
+      expect(galaxy.dataset.panOffset).toBe("0");
+      expect(galaxy.dataset.panVelocity).toBe("0");
+      expect(galaxy.dataset.warpPulse).toBe("0");
+    }
   });
 
   it("fires a radial warp pulse when diving into and returning from a gallery (skipped under reduced motion)", async () => {

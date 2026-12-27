@@ -33,6 +33,7 @@ import {
   type SceneQuality,
   type WebglSceneKind,
   computeAmbientMotionDelta,
+  computeIntroCameraZ,
   computeIntroJourneyState,
   computeResponsiveStageLayout,
   computeSaturnArrivalPosition,
@@ -90,11 +91,6 @@ declare global {
 
 function lerpScalar(a: number, b: number, t: number): number {
   return a + (b - a) * Math.max(0, Math.min(1, t));
-}
-
-function smoothstep01(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -584,17 +580,7 @@ export function StarfieldCanvas({
         const journey = computeIntroJourneyState(s.introProgress, s.reducedMotion);
         setCameraFovRad(journey.fovRad);
 
-        const camZ = s.reducedMotion
-          ? s.introProgress < 0.5
-            ? layout.earthStartDist
-            : layout.saturnDist
-          : s.introProgress < 0.42
-            ? lerpScalar(layout.earthStartDist, layout.earthPullDist, journey.earthRevealFactor)
-            : lerpScalar(
-                layout.earthPullDist,
-                layout.saturnDist,
-                smoothstep01(0.42, 0.92, s.introProgress),
-              );
+        const camZ = computeIntroCameraZ(layout, s.introProgress, journey, s.reducedMotion);
         camera.position.set(0, 0, camZ);
         camera.lookAt(0, 0, 0);
         camera.updateMatrixWorld();

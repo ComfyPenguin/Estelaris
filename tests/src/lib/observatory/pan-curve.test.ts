@@ -63,7 +63,7 @@ describe("Observatory interstellar whip-pan curve", () => {
     }
   });
 
-  it("computes radial warp telemetry for Earth-to-Saturn and Saturn-to-Gargantua while honoring reduced motion", () => {
+  it("keeps radial warp off during Earth-to-Saturn intro and active during Saturn-to-Gargantua cruise while honoring reduced motion", () => {
     expect(
       computeWarpIntensity({
         introProgress: 0.55,
@@ -84,52 +84,17 @@ describe("Observatory interstellar whip-pan curve", () => {
       }),
     ).toBe(0);
 
-    expect(
-      computeWarpIntensity({
-        introProgress: 0.22,
-        scrollProgress: 0,
-        isIntroActive: true,
-        isTraveling: true,
-        reducedMotion: false,
-      }),
-    ).toBe(0);
-
-    expect(
-      computeWarpIntensity({
-        introProgress: 0.88,
-        scrollProgress: 0,
-        isIntroActive: true,
-        isTraveling: true,
-        reducedMotion: false,
-      }),
-    ).toBe(0);
-
-    const introPeak = computeWarpIntensity({
-      introProgress: 0.55,
-      scrollProgress: 0,
-      isIntroActive: true,
-      isTraveling: true,
-      reducedMotion: false,
-    });
-    expect(introPeak).toBeGreaterThan(0.7);
-    expect(introPeak).toBeLessThanOrEqual(0.85);
-
-    const leftSample = computeWarpIntensity({
-      introProgress: 0.4,
-      scrollProgress: 0,
-      isIntroActive: true,
-      isTraveling: true,
-      reducedMotion: false,
-    });
-    const rightSample = computeWarpIntensity({
-      introProgress: 0.7,
-      scrollProgress: 0,
-      isIntroActive: true,
-      isTraveling: true,
-      reducedMotion: false,
-    });
-    expect(leftSample).toBeGreaterThan(0);
-    expect(rightSample).toBeCloseTo(leftSample, 6);
+    for (const introProgress of [0, 0.22, 0.4, 0.55, 0.7, 0.88, 1]) {
+      expect(
+        computeWarpIntensity({
+          introProgress,
+          scrollProgress: 0,
+          isIntroActive: true,
+          isTraveling: true,
+          reducedMotion: false,
+        }),
+      ).toBe(0);
+    }
 
     expect(
       computeWarpIntensity({

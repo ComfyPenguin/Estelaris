@@ -319,6 +319,8 @@ export function computeSaturnArrivalPosition(
   ];
 }
 
+export const EARTH_REVEAL_END = 0.46;
+
 /**
  * Moves from a close Earth orbit to Saturn while keeping the camera's field of view fixed.
  */
@@ -343,11 +345,11 @@ export function computeIntroJourneyState(
     };
   }
 
-  // Phase 1 (0..0.34): Brief dwell in low Earth orbit, then pull back to reveal the planet
-  const earthRevealFactor = smoothstep(0.08, 0.34, t);
-  const launch = Math.pow(smoothstep(0.28, 0.56, t), 1.8);
-  const earthZOffset = -38.0 * launch + 0;
-  const earthAlpha = 1 - smoothstep(0.38, 0.55, t);
+  // Continuous accelerating pull-away from low Earth orbit with zero initial dwell or mid-flight stall.
+  const earthRevealFactor = smoothstep(0, EARTH_REVEAL_END, t);
+  const launch = Math.pow(clamp01(t / 0.56), 2.2);
+  const earthZOffset = launch === 0 ? 0 : -38.0 * launch;
+  const earthAlpha = 1 - smoothstep(0.36, 0.54, t);
 
   // Saturn is fully opaque by the time its rings enter the frame from the right.
   const saturnAlpha = smoothstep(0.54, 0.61, t);
@@ -365,6 +367,25 @@ export function computeIntroJourneyState(
     saturnAlpha,
     saturnArrival,
   };
+}
+
+/**
+ * Computes C1-continuous camera Z depth from Earth launch into Saturn orbit, aligned with `EARTH_REVEAL_END`.
+ */
+export function computeIntroCameraZ(
+  layout: ResponsiveStageLayout,
+  introProgress: number,
+  journey: Pick<IntroJourneyState, "earthRevealFactor">,
+  reducedMotion = false,
+): number {
+  const t = clamp01(introProgress);
+  if (reducedMotion) {
+    return t < 0.5 ? layout.earthStartDist : layout.saturnDist;
+  }
+  if (t < EARTH_REVEAL_END) {
+    return lerp(layout.earthStartDist, layout.earthPullDist, journey.earthRevealFactor);
+  }
+  return lerp(layout.earthPullDist, layout.saturnDist, smoothstep(EARTH_REVEAL_END, 0.92, t));
 }
 
 /** Keeps the Sun's appearance continuous across the handoff from Earth to Saturn. */

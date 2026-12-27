@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   EARTH_BASE_EULER,
   EARTH_NORTH_POLE_WORLD,
+  EARTH_REVEAL_END,
   EARTH_SUMMER_DECLINATION_DEG,
   EARTH_SUMMER_SUN_DIRECTION,
   EARTH_Y_ROTATION,
   computeAmbientMotionDelta,
+  computeIntroCameraZ,
   computeIntroJourneyState,
   computeSaturnArrivalPosition,
   computeSolarAppearance,
@@ -56,6 +58,45 @@ describe("WebGL 3D procedural scenes", () => {
     expect(reducedSaturnFade.earthAlpha).toBe(0);
     expect(reducedSaturnFade.saturnAlpha).toBeGreaterThan(0);
     expect(reducedSaturnFade.saturnAlpha).toBeLessThan(1);
+  });
+
+  it("departs Earth immediately without an initial dwell or mid-pullback stall across desktop and mobile", () => {
+    for (const aspect of [16 / 9, 390 / 844]) {
+      const layout = computeResponsiveStageLayout(aspect);
+      const distanceAt = (t: number) => {
+        const journey = computeIntroJourneyState(t, false);
+        const camZ = computeIntroCameraZ(layout, t, journey, false);
+        return camZ - (layout.earthPos[2] + journey.earthZOffset);
+      };
+
+      const startJourney = computeIntroJourneyState(0.02, false);
+      expect(startJourney.earthRevealFactor).toBeGreaterThan(0);
+      expect(startJourney.earthZOffset).toBeLessThan(0);
+      expect(distanceAt(0.02)).toBeGreaterThan(distanceAt(0));
+
+      let prevSpeed = -1;
+      for (let i = 1; i <= 27; i++) {
+        const t = i * 0.02;
+        const speed = (distanceAt(t) - distanceAt(t - 0.02)) / 0.02;
+        expect(speed).toBeGreaterThan(prevSpeed);
+        prevSpeed = speed;
+      }
+
+      const camZAt = (t: number) =>
+        computeIntroCameraZ(layout, t, computeIntroJourneyState(t, false), false);
+      expect(
+        Math.abs(camZAt(EARTH_REVEAL_END - 0.0001) - camZAt(EARTH_REVEAL_END + 0.0001)),
+      ).toBeLessThan(0.01);
+      expect(camZAt(0)).toBe(layout.earthStartDist);
+      expect(camZAt(1)).toBe(layout.saturnDist);
+
+      expect(computeIntroCameraZ(layout, 0.25, computeIntroJourneyState(0.25, true), true)).toBe(
+        layout.earthStartDist,
+      );
+      expect(computeIntroCameraZ(layout, 0.75, computeIntroJourneyState(0.75, true), true)).toBe(
+        layout.saturnDist,
+      );
+    }
   });
 
   it("settles the solar glare and dims the disc continuously before reaching Saturn", () => {

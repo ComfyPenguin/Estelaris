@@ -30,7 +30,7 @@ import {
 } from "@/lib/observatory/pan-curve";
 import { parsePublishedPhotosSearchParams, slugSchema } from "@/lib/schemas/photos";
 
-const INTRO_DURATION_SECONDS = 4.2;
+const INTRO_DURATION_SECONDS = 3.8;
 const DEEP_SKY_DURATION_SECONDS = 2.0;
 const GALLERY_REALM_SWITCH_SECONDS = 1.45;
 type Stop = 0 | 1 | 2; // Earth, Saturn, deep sky
@@ -522,7 +522,7 @@ export function ObservatoryHero() {
 
   const photoCategory = isDeepSky ? "cielo profundo" : "planetas";
 
-  const isCruisingToSaturn = !reducedMotion && introProgress > 0.32 && introProgress < 0.92;
+  const isCruisingToSaturn = !reducedMotion && introProgress > 0.04 && introProgress < 0.92;
   const saturnScrimOpacity = 1 - smoothstep(0.03, 0.2, scrollProgress);
   const deepSkyScrimOpacity = smoothstep(0.78, 0.97, scrollProgress);
   const scrollCopyOpacity = scrollProgress < 0.5 ? saturnScrimOpacity : deepSkyScrimOpacity;
