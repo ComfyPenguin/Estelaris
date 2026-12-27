@@ -80,7 +80,7 @@ export function PublicHeader() {
 
   return (
     <header className="border-border/60 bg-card/60 fixed inset-x-0 top-0 z-40 border-b backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-2 sm:gap-4 sm:px-8">
         <Link
           href="/"
           onClick={handleExplorerClick}
@@ -98,7 +98,7 @@ export function PublicHeader() {
             <path d="M12 2v5M12 17v5M2 12h5M17 12h5" strokeLinecap="round" />
             <circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none" />
           </svg>
-          <span className="font-display text-sm font-semibold tracking-[0.14em] uppercase sm:text-lg sm:tracking-[0.18em]">
+          <span className="font-display text-sm font-semibold tracking-[0.14em] uppercase max-[384px]:sr-only sm:text-lg sm:tracking-[0.18em]">
             Polaris
           </span>
         </Link>
@@ -120,7 +120,7 @@ export function PublicHeader() {
                 }
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "relative inline-flex min-h-8 items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 sm:px-3.5 sm:py-1.5 sm:text-sm",
+                  "relative inline-flex min-h-8 items-center rounded-full px-1.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 min-[432px]:px-2.5 sm:px-3.5 sm:py-1.5 sm:text-sm",
                   isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
