@@ -1,44 +1,46 @@
 import type { Metadata, Viewport } from "next";
-import { Cinzel, JetBrains_Mono, Manrope } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { normalizeCdnBaseUrl } from "@/lib/cdn";
 import "./globals.css";
 
-const cinzel = Cinzel({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-display",
+const estelarisDisplay = localFont({
+  src: "./fonts/Estelaris-Display.woff2",
+  weight: "400",
+  style: "normal",
+  variable: "--font-estelaris-display",
   display: "swap",
 });
 
 const manrope = Manrope({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
+  variable: "--font-manrope",
   display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
 function resolveMetadataBase(): URL {
-  const raw = process.env.PUBLIC_SITE_URL ?? "https://polaris.andypr.dev";
+  const raw = process.env.PUBLIC_SITE_URL ?? "https://estelaris.space";
   try {
     return new URL(raw);
   } catch {
-    return new URL("https://polaris.andypr.dev");
+    return new URL("https://estelaris.space");
   }
 }
 
 function resolveCdnOrigin(): string {
-  const raw = process.env.NEXT_PUBLIC_CDN_BASE_URL ?? "https://cdn.polaris.andypr.dev";
+  const raw = process.env.NEXT_PUBLIC_CDN_BASE_URL ?? "https://cdn.estelaris.space";
   try {
     return normalizeCdnBaseUrl(raw).origin;
   } catch {
-    return "https://cdn.polaris.andypr.dev";
+    return "https://cdn.estelaris.space";
   }
 }
 
@@ -46,14 +48,28 @@ export const viewport: Viewport = {
   themeColor: "#101114",
 };
 
+const SITE_DESCRIPTION =
+  "Observatorio digital de astrofotografía de cielo profundo con exploración orbital en 3D WebGL, telemetría HUD y resolución astrométrica.";
+
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
   title: {
-    default: "Polaris — Observatorio de Astrofotografía",
-    template: "%s · Polaris",
+    default: "Estelaris — Observatorio de Astrofotografía",
+    template: "%s · Estelaris",
   },
-  description:
-    "Observatorio digital de astrofotografía de cielo profundo con exploración orbital en 3D WebGL, telemetría HUD y resolución astrométrica.",
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "es_ES",
+    siteName: "Estelaris",
+    title: "Estelaris — Observatorio de Astrofotografía",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Estelaris — Observatorio de Astrofotografía",
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({
@@ -66,7 +82,7 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`dark ${cinzel.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${estelarisDisplay.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <link rel="preconnect" href={cdnOrigin} crossOrigin="" />

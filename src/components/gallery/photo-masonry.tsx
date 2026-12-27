@@ -1118,7 +1118,7 @@ export function PhotoMasonry({
                       data-mode={captionMode}
                       className="text-foreground pointer-events-none absolute right-0 bottom-0 left-0 flex flex-col gap-0.5 bg-[linear-gradient(180deg,transparent_0%,rgba(16,17,20,0.52)_42%,rgba(16,17,20,0.94)_100%)] px-3.5 pt-10 pb-3 [transition:opacity_0.35s_ease,transform_0.5s_cubic-bezier(0.2,0.8,0.2,1)] data-[mode=hover]:translate-y-1.5 data-[mode=hover]:opacity-0 data-[mode=hover]:group-hover/item:translate-y-0 data-[mode=hover]:group-hover/item:opacity-100 data-[mode=hover]:group-focus-visible/card:translate-y-0 data-[mode=hover]:group-focus-visible/card:opacity-100"
                     >
-                      <span className="font-display text-foreground line-clamp-1 text-sm font-medium tracking-wide">
+                      <span className="font-display text-foreground line-clamp-1 text-sm font-normal tracking-wide">
                         {photo.title}
                       </span>
                       {subtitle && (

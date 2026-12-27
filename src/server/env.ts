@@ -4,20 +4,20 @@ import { z } from "zod";
 import { normalizeCdnBaseUrl } from "@/lib/cdn";
 import { AppError, configurationError } from "./errors";
 
-const DEFAULT_PUBLIC_CDN_BASE_URL = "https://cdn.polaris.andypr.dev";
+const DEFAULT_PUBLIC_CDN_BASE_URL = "https://cdn.estelaris.space";
 
-export const R2_BUCKET_NAMES = ["polaris-dev", "polaris-prod"] as const;
-export type PolarisBucketName = (typeof R2_BUCKET_NAMES)[number];
+export const R2_BUCKET_NAMES = ["estelaris-dev", "estelaris-prod"] as const;
+export type EstelarisBucketName = (typeof R2_BUCKET_NAMES)[number];
 
-const EXPECTED_CDN_HOST_BY_BUCKET: Readonly<Record<PolarisBucketName, string>> = {
-  "polaris-dev": "cdn-dev.polaris.andypr.dev",
-  "polaris-prod": "cdn.polaris.andypr.dev",
+const EXPECTED_CDN_HOST_BY_BUCKET: Readonly<Record<EstelarisBucketName, string>> = {
+  "estelaris-dev": "cdn-dev.estelaris.space",
+  "estelaris-prod": "cdn.estelaris.space",
 };
 
 /**
  * Runtime environment combining Wrangler-generated bindings (`CloudflareEnv`) with secrets.
  */
-export interface PolarisRuntimeEnv extends CloudflareEnv {
+export interface EstelarisRuntimeEnv extends CloudflareEnv {
   R2_ACCOUNT_ID?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
@@ -28,17 +28,17 @@ export interface PolarisRuntimeEnv extends CloudflareEnv {
 /**
  * Permissive runtime environment input allowing unvalidated strings in tests and boundaries.
  */
-export type PolarisEnvInput = {
-  [K in keyof PolarisRuntimeEnv]?: PolarisRuntimeEnv[K] extends string
+export type EstelarisEnvInput = {
+  [K in keyof EstelarisRuntimeEnv]?: EstelarisRuntimeEnv[K] extends string
     ? string
-    : PolarisRuntimeEnv[K];
+    : EstelarisRuntimeEnv[K];
 };
 
 export interface R2S3Config {
   accountId: string;
   accessKeyId: string;
   secretAccessKey: string;
-  bucketName: PolarisBucketName;
+  bucketName: EstelarisBucketName;
   publicBaseUrl: string;
 }
 
@@ -77,7 +77,10 @@ function readNormalizedCdnBaseUrl(value: unknown): URL {
   }
 }
 
-function assertBucketMatchesCdnHost(rawBucketName: unknown, normalizedUrl: URL): PolarisBucketName {
+function assertBucketMatchesCdnHost(
+  rawBucketName: unknown,
+  normalizedUrl: URL,
+): EstelarisBucketName {
   const parsedBucket = bucketNameSchema.safeParse(rawBucketName);
   if (!parsedBucket.success) {
     throw configurationError("Missing or invalid environment configuration: R2_BUCKET_NAME", {
@@ -99,7 +102,7 @@ function assertBucketMatchesCdnHost(rawBucketName: unknown, normalizedUrl: URL):
 /**
  * Resolves the `R2_BUCKET` Workers binding or throws a configuration error.
  */
-export function resolveR2BucketBinding(env: PolarisEnvInput): R2Bucket {
+export function resolveR2BucketBinding(env: EstelarisEnvInput): R2Bucket {
   if (!env.R2_BUCKET) {
     throw configurationError("Cloudflare R2 binding 'R2_BUCKET' is not configured", {
       binding: "R2_BUCKET",
@@ -111,7 +114,7 @@ export function resolveR2BucketBinding(env: PolarisEnvInput): R2Bucket {
 /**
  * Validates and extracts S3-compatible R2 credentials and environment-isolated bucket settings.
  */
-export function resolveR2S3Config(env: PolarisEnvInput): R2S3Config {
+export function resolveR2S3Config(env: EstelarisEnvInput): R2S3Config {
   const parsedAccountId = r2AccountIdSchema.safeParse(env.R2_ACCOUNT_ID);
   if (!parsedAccountId.success) {
     throw configurationError("Missing or invalid environment configuration: R2_ACCOUNT_ID", {
@@ -137,7 +140,7 @@ export function resolveR2S3Config(env: PolarisEnvInput): R2S3Config {
 /**
  * Validates and extracts Cloudflare Zone Cache Purge credentials and public CDN base URL.
  */
-export function resolveCdnPurgeConfig(env: PolarisEnvInput): CdnPurgeConfig {
+export function resolveCdnPurgeConfig(env: EstelarisEnvInput): CdnPurgeConfig {
   const zoneId = readRequiredVar(env.CF_ZONE_ID, "CF_ZONE_ID");
   const apiToken = readRequiredVar(env.CF_CACHE_PURGE_API_TOKEN, "CF_CACHE_PURGE_API_TOKEN");
   const normalizedUrl = readNormalizedCdnBaseUrl(env.R2_PUBLIC_BASE_URL);
@@ -156,9 +159,9 @@ export function resolveCdnPurgeConfig(env: PolarisEnvInput): CdnPurgeConfig {
 /**
  * Resolves the active Cloudflare Workers runtime environment for the current request.
  */
-export async function getRuntimeEnv(): Promise<PolarisRuntimeEnv> {
+export async function getRuntimeEnv(): Promise<EstelarisRuntimeEnv> {
   const { env } = await getCloudflareContext({ async: true });
-  return env as PolarisRuntimeEnv;
+  return env as EstelarisRuntimeEnv;
 }
 
 /**
@@ -180,7 +183,7 @@ export async function getR2S3Config(): Promise<R2S3Config> {
 /**
  * Resolves and validates the public R2 CDN base URL without exposing `*.r2.dev` origins.
  */
-export function resolvePublicCdnBaseUrl(env?: PolarisEnvInput): string {
+export function resolvePublicCdnBaseUrl(env?: EstelarisEnvInput): string {
   const raw =
     env !== undefined
       ? env.R2_PUBLIC_BASE_URL

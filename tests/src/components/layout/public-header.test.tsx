@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicHeader } from "@/components/layout/public-header";
 import {
-  POLARIS_CLOSE_GALLERY_EVENT,
-  POLARIS_NAVIGATE_SECTOR_EVENT,
-  dispatchPolarisStageChange,
+  ESTELARIS_CLOSE_GALLERY_EVENT,
+  ESTELARIS_NAVIGATE_SECTOR_EVENT,
+  dispatchEstelarisStageChange,
 } from "@/lib/observatory/navigation-events";
 
 const mockUsePathname = vi.fn(() => "/");
@@ -29,8 +29,10 @@ describe("PublicHeader", () => {
     const nav = screen.getByRole("navigation", { name: "Navegación principal" });
     expect(nav).toBeInTheDocument();
 
-    const homeLink = screen.getByRole("link", { name: /Polaris/i });
+    const homeLink = screen.getByRole("link", { name: /^Estelaris$/i });
     expect(homeLink).toHaveAttribute("href", "/");
+    expect(homeLink.querySelector('img[src="/brand/logo-lunar.svg"]')).toBeInTheDocument();
+    expect(homeLink.querySelector('img[src="/brand/simbolo-mini.svg"]')).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: "Explorador" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Planetario" })).toHaveAttribute(
@@ -49,8 +51,8 @@ describe("PublicHeader", () => {
   it("dispatches in-scene navigation events on / and allows normal navigation on detail routes", () => {
     const onCloseGallery = vi.fn();
     const onNavigateSector = vi.fn();
-    window.addEventListener(POLARIS_CLOSE_GALLERY_EVENT, onCloseGallery);
-    window.addEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, onNavigateSector);
+    window.addEventListener(ESTELARIS_CLOSE_GALLERY_EVENT, onCloseGallery);
+    window.addEventListener(ESTELARIS_NAVIGATE_SECTOR_EVENT, onNavigateSector);
 
     try {
       const { rerender } = render(<PublicHeader />);
@@ -82,12 +84,12 @@ describe("PublicHeader", () => {
       expect(onNavigateSector).not.toHaveBeenCalled();
       expect(onCloseGallery).not.toHaveBeenCalled();
     } finally {
-      window.removeEventListener(POLARIS_CLOSE_GALLERY_EVENT, onCloseGallery);
-      window.removeEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, onNavigateSector);
+      window.removeEventListener(ESTELARIS_CLOSE_GALLERY_EVENT, onCloseGallery);
+      window.removeEventListener(ESTELARIS_NAVIGATE_SECTOR_EVENT, onNavigateSector);
     }
   });
 
-  it("updates aria-current when polaris:stage-change fires", () => {
+  it("updates aria-current when estelaris:stage-change fires", () => {
     render(<PublicHeader />);
 
     const explorerLink = screen.getByRole("link", { name: "Explorador" });
@@ -98,16 +100,16 @@ describe("PublicHeader", () => {
     expect(planetarioLink).not.toHaveAttribute("aria-current");
     expect(cieloLink).not.toHaveAttribute("aria-current");
 
-    act(() => dispatchPolarisStageChange("planetaria"));
+    act(() => dispatchEstelarisStageChange("planetaria"));
     expect(explorerLink).not.toHaveAttribute("aria-current");
     expect(planetarioLink).toHaveAttribute("aria-current", "page");
     expect(cieloLink).not.toHaveAttribute("aria-current");
 
-    act(() => dispatchPolarisStageChange("cielo-profundo"));
+    act(() => dispatchEstelarisStageChange("cielo-profundo"));
     expect(planetarioLink).not.toHaveAttribute("aria-current");
     expect(cieloLink).toHaveAttribute("aria-current", "page");
 
-    act(() => dispatchPolarisStageChange("explorador"));
+    act(() => dispatchEstelarisStageChange("explorador"));
     expect(explorerLink).toHaveAttribute("aria-current", "page");
     expect(cieloLink).not.toHaveAttribute("aria-current");
   });

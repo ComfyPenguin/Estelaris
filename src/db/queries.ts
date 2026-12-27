@@ -11,7 +11,7 @@ import {
   type PhotoCategory,
   type PublishedPhotoFacetConstellationDto,
 } from "@/lib/schemas/photos";
-import type { PolarisDb } from "./index";
+import type { EstelarisDb } from "./index";
 import { normalizeCatalogDesignation } from "./openngc";
 import {
   catalogObjects,
@@ -40,7 +40,7 @@ function padCatalogDesignation(normalized: string): string {
  * Looks up a catalog entry by normalized designation (`M31`, `NGC 224`, `NGC0224`, `IC 434`, `B33`).
  */
 export async function findCatalogObjectByDesignation(
-  db: PolarisDb,
+  db: EstelarisDb,
   rawQuery: string,
 ): Promise<CatalogObject | null> {
   const trimmed = rawQuery.trim();
@@ -85,7 +85,7 @@ export interface SearchCatalogOptions {
  * Searches OpenNGC catalog entries safely by designation, common name, constellation, or object type.
  */
 export async function searchCatalogObjects(
-  db: PolarisDb,
+  db: EstelarisDb,
   options: SearchCatalogOptions = {},
 ): Promise<CatalogObject[]> {
   const conditions: SQL[] = [];
@@ -253,7 +253,7 @@ export interface QueryPublishedPhotosOptions extends PublishedPhotoFilterOptions
  * Queries strictly `published` captures with explicit public projections and cursor pagination.
  */
 export async function queryPublishedPhotos(
-  db: PolarisDb,
+  db: EstelarisDb,
   options: QueryPublishedPhotosOptions = {},
 ) {
   const limit = Math.min(Math.max(options.limit ?? 24, 1), 60);
@@ -342,7 +342,7 @@ export type FacetRealmScope = "planetaria" | "cielo-profundo";
  * optionally isolated to `planetaria` or `cielo-profundo`.
  */
 export async function getPublishedPhotoFacets(
-  db: PolarisDb,
+  db: EstelarisDb,
   scope?: FacetRealmScope,
 ): Promise<{
   categories: PhotoCategory[];
@@ -410,7 +410,10 @@ export interface ListPublishedPhotosOptions {
 /**
  * Lists strictly `published` captures ordered from newest publication date to oldest.
  */
-export async function listPublishedPhotos(db: PolarisDb, options: ListPublishedPhotosOptions = {}) {
+export async function listPublishedPhotos(
+  db: EstelarisDb,
+  options: ListPublishedPhotosOptions = {},
+) {
   const limit = Math.min(Math.max(options.limit ?? 24, 1), 100);
   const offset = Math.max(options.offset ?? 0, 0);
 
@@ -436,7 +439,7 @@ export async function listPublishedPhotos(db: PolarisDb, options: ListPublishedP
 /**
  * Loads a single strictly `published` capture by slug with public variants and detected objects.
  */
-export async function getPublishedPhotoBySlug(db: PolarisDb, slug: string) {
+export async function getPublishedPhotoBySlug(db: EstelarisDb, slug: string) {
   const trimmed = slug.trim();
   if (!trimmed) return null;
 

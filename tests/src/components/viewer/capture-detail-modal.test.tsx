@@ -26,7 +26,7 @@ const PREVIEW_PHOTO: PublishedPhotoCardDto = {
   hasAnimatedMedia: true,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/thumb.webp",
     mimeType: "image/webp",
     width: 800,
     height: 1000,
@@ -34,7 +34,7 @@ const PREVIEW_PHOTO: PublishedPhotoCardDto = {
   },
   webVariant: {
     kind: "web",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/web.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/web.webp",
     mimeType: "image/webp",
     width: 1600,
     height: 2000,
@@ -66,9 +66,9 @@ const FULL_DETAIL: PublishedPhotoDetailDto = {
       kind: "process",
       title: "Proceso de revelado",
       caption: "Del RAW lineal al resultado final.",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso.gif",
       thumbUrl:
-        "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso-thumb.png",
+        "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso-thumb.png",
       mimeType: "image/gif",
       width: 800,
       height: 1000,
@@ -81,7 +81,7 @@ const FULL_DETAIL: PublishedPhotoDetailDto = {
       kind: "annotated",
       title: "Estrellas etiquetadas",
       caption: "El Trapecio y objetos vecinos en Orión.",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-estrellas.png",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-estrellas.png",
       thumbUrl: null,
       mimeType: "image/png",
       width: 800,

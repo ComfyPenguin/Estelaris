@@ -7,7 +7,12 @@ describe("PublicFooter", () => {
     render(<PublicFooter />);
 
     expect(screen.getByRole("contentinfo")).toBeInTheDocument();
-    expect(screen.getByText(/polaris\.andypr\.dev/i)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Estelaris" })).toHaveAttribute(
+      "src",
+      "/brand/logo-lunar.svg",
+    );
+    expect(screen.getByText(/estelaris\.space/i)).toBeInTheDocument();
+    expect(screen.getByText(/© 2026 Estelaris/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Volver al cielo orbital" })).toHaveAttribute(
       "href",
       "/",

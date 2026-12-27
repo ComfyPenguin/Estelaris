@@ -96,28 +96,28 @@ describe("CDN keys and URL utilities", () => {
   describe("buildPublicCdnUrl", () => {
     it("normalizes trailing slashes and builds public CDN URLs", () => {
       expect(
-        buildPublicCdnUrl("https://cdn-dev.polaris.andypr.dev", "public/photos/photo-1/web.webp"),
-      ).toBe("https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/web.webp");
+        buildPublicCdnUrl("https://cdn-dev.estelaris.space", "public/photos/photo-1/web.webp"),
+      ).toBe("https://cdn-dev.estelaris.space/public/photos/photo-1/web.webp");
 
       expect(
-        buildPublicCdnUrl("https://cdn.polaris.andypr.dev/", "public/photos/photo-1/full.jpg"),
-      ).toBe("https://cdn.polaris.andypr.dev/public/photos/photo-1/full.jpg");
+        buildPublicCdnUrl("https://cdn.estelaris.space/", "public/photos/photo-1/full.jpg"),
+      ).toBe("https://cdn.estelaris.space/public/photos/photo-1/full.jpg");
 
       expect(
         buildPublicCdnUrl(
-          "https://cdn.polaris.andypr.dev/",
+          "https://cdn.estelaris.space/",
           "public/photos/photo-1/media/orion-proceso.gif",
         ),
-      ).toBe("https://cdn.polaris.andypr.dev/public/photos/photo-1/media/orion-proceso.gif");
+      ).toBe("https://cdn.estelaris.space/public/photos/photo-1/media/orion-proceso.gif");
     });
 
     it("rejects private staging keys, r2.dev hosts, and non-https schemes", () => {
       expect(() =>
-        buildPublicCdnUrl("https://cdn-dev.polaris.andypr.dev", "private/staging/photo-1/web.webp"),
+        buildPublicCdnUrl("https://cdn-dev.estelaris.space", "private/staging/photo-1/web.webp"),
       ).toThrow();
       expect(() =>
         buildPublicCdnUrl(
-          "https://cdn-dev.polaris.andypr.dev",
+          "https://cdn-dev.estelaris.space",
           "private/staging/photo-1/media/orion-proceso.gif",
         ),
       ).toThrow();
@@ -125,31 +125,31 @@ describe("CDN keys and URL utilities", () => {
         buildPublicCdnUrl("https://pub-12345.r2.dev", "public/photos/photo-1/web.webp"),
       ).toThrow();
       expect(() =>
-        buildPublicCdnUrl("http://cdn-dev.polaris.andypr.dev", "public/photos/photo-1/web.webp"),
+        buildPublicCdnUrl("http://cdn-dev.estelaris.space", "public/photos/photo-1/web.webp"),
       ).toThrow();
     });
   });
 
   describe("buildCdnPurgePrefix", () => {
     it("builds scheme-less prefix with trailing slash to isolate sibling photo IDs", () => {
-      const prefix = buildCdnPurgePrefix("https://cdn-dev.polaris.andypr.dev/", "photo-1");
-      expect(prefix).toBe("cdn-dev.polaris.andypr.dev/public/photos/photo-1/");
-      expect("cdn-dev.polaris.andypr.dev/public/photos/photo-1/web.webp".startsWith(prefix)).toBe(
+      const prefix = buildCdnPurgePrefix("https://cdn-dev.estelaris.space/", "photo-1");
+      expect(prefix).toBe("cdn-dev.estelaris.space/public/photos/photo-1/");
+      expect("cdn-dev.estelaris.space/public/photos/photo-1/web.webp".startsWith(prefix)).toBe(
         true,
       );
-      expect("cdn-dev.polaris.andypr.dev/public/photos/photo-10/web.webp".startsWith(prefix)).toBe(
+      expect("cdn-dev.estelaris.space/public/photos/photo-10/web.webp".startsWith(prefix)).toBe(
         false,
       );
 
-      expect(buildCdnPurgePrefix("https://cdn.polaris.andypr.dev", "m42-orion")).toBe(
-        "cdn.polaris.andypr.dev/public/photos/m42-orion/",
+      expect(buildCdnPurgePrefix("https://cdn.estelaris.space", "m42-orion")).toBe(
+        "cdn.estelaris.space/public/photos/m42-orion/",
       );
     });
 
     it("rejects r2.dev hosts, non-https schemes, and invalid photo IDs", () => {
       expect(() => buildCdnPurgePrefix("https://pub-abc.r2.dev", "photo-1")).toThrow();
-      expect(() => buildCdnPurgePrefix("http://cdn-dev.polaris.andypr.dev", "photo-1")).toThrow();
-      expect(() => buildCdnPurgePrefix("https://cdn-dev.polaris.andypr.dev", "../bad")).toThrow();
+      expect(() => buildCdnPurgePrefix("http://cdn-dev.estelaris.space", "photo-1")).toThrow();
+      expect(() => buildCdnPurgePrefix("https://cdn-dev.estelaris.space", "../bad")).toThrow();
     });
   });
 });

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getDb, type PolarisDb } from "@/db";
+import { getDb, type EstelarisDb } from "@/db";
 import {
   type FacetRealmScope,
   getPublishedPhotoBySlug,
@@ -197,7 +197,7 @@ function derivePrimaryCatalogSummary(
  * Queries published gallery cards from D1 and resolves public R2 CDN URLs.
  */
 export async function fetchPublishedPhotosPage(
-  db: PolarisDb,
+  db: EstelarisDb,
   cdnBaseUrl: string,
   query: Partial<PublishedPhotosQuery> = {},
 ): Promise<PublishedPhotoListDto> {
@@ -255,7 +255,7 @@ export async function fetchPublishedPhotosPage(
  * Loads a single strictly `published` capture with full HUD telemetry, equipment, and detected objects.
  */
 export async function fetchPublishedPhotoDetail(
-  db: PolarisDb,
+  db: EstelarisDb,
   cdnBaseUrl: string,
   slug: string,
 ): Promise<PublishedPhotoDetailDto | null> {
@@ -350,7 +350,7 @@ export async function fetchPublishedPhotoDetail(
  * Loads available filter facets across published captures, optionally scoped to a realm.
  */
 export async function fetchPublishedPhotoFacets(
-  db: PolarisDb,
+  db: EstelarisDb,
   scope?: FacetRealmScope,
 ): Promise<PublishedPhotoFacetsDto> {
   return getPublishedPhotoFacets(db, scope);

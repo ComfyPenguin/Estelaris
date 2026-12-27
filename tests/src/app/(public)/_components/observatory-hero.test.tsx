@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObservatoryHero } from "@/app/(public)/_components/observatory-hero";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
-import { dispatchPolarisNavigateSector } from "@/lib/observatory/navigation-events";
+import { dispatchEstelarisNavigateSector } from "@/lib/observatory/navigation-events";
 
 const mockUseReducedMotion = vi.fn(() => false);
 const mockSearchParams = vi.fn(() => new URLSearchParams());
@@ -690,7 +690,7 @@ describe("ObservatoryHero", () => {
     await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
   });
 
-  it("handles polaris:navigate-sector header events by flying to the target sector and opening its gallery", async () => {
+  it("handles estelaris:navigate-sector header events by flying to the target sector and opening its gallery", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -706,7 +706,7 @@ describe("ObservatoryHero", () => {
     renderHero();
     const canvas = await screen.findByTestId("mock-starfield-canvas");
 
-    act(() => dispatchPolarisNavigateSector("cielo-profundo"));
+    act(() => dispatchEstelarisNavigateSector("cielo-profundo"));
 
     await waitFor(() => expect(canvas).toHaveAttribute("data-scroll-progress", "1"));
     await screen.findByRole("region", { name: /Galería de cielo profundo/i });

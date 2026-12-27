@@ -127,7 +127,7 @@ export function ViewerHud({ className }: { readonly className?: string }) {
   return (
     <aside aria-label="Ficha técnica" className={cn("min-w-0 wrap-anywhere", className)}>
       <header className="pb-6">
-        <HeadingTag className="type-display text-foreground text-2xl leading-tight font-medium sm:text-3xl">
+        <HeadingTag className="type-display text-foreground text-2xl leading-tight font-normal sm:text-3xl">
           {photo.title}
         </HeadingTag>
         {metadata && <p className="text-primary mt-2 text-[13px]">{metadata}</p>}

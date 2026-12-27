@@ -1,6 +1,7 @@
 "use client";
 
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type MouseEvent, useEffect, useState } from "react";
@@ -8,16 +9,16 @@ import { motion } from "motion/react";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
 import {
-  POLARIS_STAGE_CHANGE_EVENT,
-  type PolarisSector,
-  type PolarisStageChangeDetail,
-  dispatchPolarisCloseGallery,
-  dispatchPolarisNavigateSector,
+  ESTELARIS_STAGE_CHANGE_EVENT,
+  type EstelarisSector,
+  type EstelarisStageChangeDetail,
+  dispatchEstelarisCloseGallery,
+  dispatchEstelarisNavigateSector,
 } from "@/lib/observatory/navigation-events";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: ReadonlyArray<{
-  readonly id: PolarisSector;
+  readonly id: EstelarisSector;
   readonly href: Route;
   readonly label: string;
   readonly realm: CelestialCategoryId | null;
@@ -48,33 +49,33 @@ export function PublicHeader() {
   const pathname = usePathname() ?? "";
   const reducedMotion = useReducedMotion();
   const isHome = pathname === "/";
-  const [activeSector, setActiveSector] = useState<PolarisSector>("explorador");
+  const [activeSector, setActiveSector] = useState<EstelarisSector>("explorador");
 
   useEffect(() => {
     const handleStageChange = (event: Event) => {
-      const detail = (event as CustomEvent<PolarisStageChangeDetail>).detail;
+      const detail = (event as CustomEvent<EstelarisStageChangeDetail>).detail;
       if (detail?.sector) {
         setActiveSector(detail.sector);
       }
     };
 
-    window.addEventListener(POLARIS_STAGE_CHANGE_EVENT, handleStageChange);
-    return () => window.removeEventListener(POLARIS_STAGE_CHANGE_EVENT, handleStageChange);
+    window.addEventListener(ESTELARIS_STAGE_CHANGE_EVENT, handleStageChange);
+    return () => window.removeEventListener(ESTELARIS_STAGE_CHANGE_EVENT, handleStageChange);
   }, []);
 
-  const displayedSector: PolarisSector | null = isHome ? activeSector : null;
+  const displayedSector: EstelarisSector | null = isHome ? activeSector : null;
 
   const handleExplorerClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (isHome && isPlainPrimaryClick(event)) {
       event.preventDefault();
-      dispatchPolarisCloseGallery();
+      dispatchEstelarisCloseGallery();
     }
   };
 
   const handleSectorClick = (event: MouseEvent<HTMLAnchorElement>, realm: CelestialCategoryId) => {
     if (isHome && isPlainPrimaryClick(event)) {
       event.preventDefault();
-      dispatchPolarisNavigateSector(realm);
+      dispatchEstelarisNavigateSector(realm);
     }
   };
 
@@ -84,23 +85,27 @@ export function PublicHeader() {
         <Link
           href="/"
           onClick={handleExplorerClick}
-          className="text-foreground hover:text-primary inline-flex shrink-0 items-center gap-2 rounded-md py-1 transition-colors duration-150 sm:gap-2.5"
+          className="inline-flex shrink-0 items-center rounded-md py-1 transition-opacity duration-150 hover:opacity-80"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="text-foreground size-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
+          <Image
+            src="/brand/logo-lunar.svg"
+            alt=""
             aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="8" strokeOpacity="0.45" />
-            <path d="M12 2v5M12 17v5M2 12h5M17 12h5" strokeLinecap="round" />
-            <circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none" />
-          </svg>
-          <span className="font-display text-sm font-semibold tracking-[0.14em] uppercase max-[384px]:sr-only sm:text-lg sm:tracking-[0.18em]">
-            Polaris
-          </span>
+            width={148}
+            height={24}
+            priority
+            className="hidden h-5 w-auto min-[385px]:block sm:h-6"
+          />
+          <Image
+            src="/brand/simbolo-mini.svg"
+            alt=""
+            aria-hidden="true"
+            width={24}
+            height={24}
+            priority
+            className="block size-6 min-[385px]:hidden"
+          />
+          <span className="sr-only">Estelaris</span>
         </Link>
 
         <nav

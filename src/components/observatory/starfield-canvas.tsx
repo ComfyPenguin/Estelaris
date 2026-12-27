@@ -64,14 +64,14 @@ export interface StarfieldCanvasProps {
 type StageBodyKind = "earth" | "planetaria" | "black-hole";
 const bodies: readonly StageBodyKind[] = ["earth", "planetaria", "black-hole"];
 
-export interface PolarisBodyTelemetry {
+export interface EstelarisBodyTelemetry {
   readonly visible: boolean;
   readonly alpha: number;
   readonly screenCenter: readonly [number, number];
   readonly quaternion: readonly [number, number, number, number];
 }
 
-export interface PolarisStageTelemetry {
+export interface EstelarisStageTelemetry {
   readonly cameraPos: readonly [number, number, number];
   readonly sunWorldPos: readonly [number, number, number];
   readonly lightDir: readonly [number, number, number];
@@ -80,12 +80,12 @@ export interface PolarisStageTelemetry {
   readonly requestedModels: readonly WebglSceneKind[];
   readonly introProgress: number;
   readonly scrollProgress: number;
-  readonly bodies: Record<StageBodyKind, PolarisBodyTelemetry>;
+  readonly bodies: Record<StageBodyKind, EstelarisBodyTelemetry>;
 }
 
 declare global {
   interface Window {
-    __POLARIS_STAGE_STATE__?: PolarisStageTelemetry;
+    __ESTELARIS_STAGE_STATE__?: EstelarisStageTelemetry;
   }
 }
 
@@ -755,7 +755,7 @@ export function StarfieldCanvas({
         onSaturnReadyRef.current?.(true);
       }
 
-      window.__POLARIS_STAGE_STATE__ = {
+      window.__ESTELARIS_STAGE_STATE__ = {
         cameraPos: [camera.position.x, camera.position.y, camera.position.z],
         sunWorldPos: [sunDisc.position.x, sunDisc.position.y, sunDisc.position.z],
         lightDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z],

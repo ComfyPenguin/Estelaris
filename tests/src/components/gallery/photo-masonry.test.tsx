@@ -31,7 +31,7 @@ const PORTRAIT_GROUP_PHOTO: PublishedPhotoCardDto = {
   hasAnimatedMedia: true,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/thumb.webp",
     mimeType: "image/webp",
     width: 800,
     height: 1000,
@@ -52,7 +52,7 @@ const LANDSCAPE_SINGLE_PHOTO: PublishedPhotoCardDto = {
   hasAnimatedMedia: false,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m31/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m31/thumb.webp",
     mimeType: "image/webp",
     width: 1200,
     height: 675,
