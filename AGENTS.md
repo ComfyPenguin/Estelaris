@@ -81,6 +81,7 @@ La rama `main` está protegida: **no se permite push directo a `main`**. Todo ca
 4. **Abrir Pull Request en GitHub**:
    - Completa la plantilla `.github/pull_request_template.md` en español.
    - Incluye `Fixes COM-XX` (o `Relates to COM-XX`) en el cuerpo del PR.
+   - Dispara explícitamente la revisión de CodeRabbit tras crear el PR ejecutando `gh pr comment <numero-pr> --body "@coderabbitai review"` (mientras el repositorio tenga menos de 10 estrellas en GitHub, CodeRabbit no lanza la revisión automáticamente).
 5. **Actualizar Linear**:
    - Adjunta el enlace del PR (`orca linear attach`).
    - Deja un breve comentario resumen en español con el enlace del PR y lo verificado.
