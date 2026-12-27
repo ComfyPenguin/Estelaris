@@ -29,6 +29,35 @@ function setupSeededDb() {
 }
 
 describe("public photos DAL", () => {
+  it("publishes process encodings as one view and flags video as animated", async () => {
+    const db = setupSeededDb();
+    await db.insert(photos).values({
+      id: "demo",
+      slug: "demo-test",
+      title: "Test",
+      status: "published",
+      publishedAt: "2026-12-01T21:00:00Z",
+    });
+    for (const mimeType of ["video/mp4", "image/webp", "image/avif", "video/webm"]) {
+      const ext = mimeType.split("/")[1]!;
+      await db.insert(photoMedia).values({
+        id: ext,
+        photoId: "demo",
+        kind: "process",
+        mimeType,
+        r2Key: `public/photos/demo/media/edit.${ext}`,
+        sizeBytes: 100,
+      });
+    }
+    const cdn = "https://cdn-dev.polaris.andypr.dev";
+    const detail = await fetchPublishedPhotoDetail(db, cdn, "demo-test");
+    expect(detail?.media.map((m) => m.id)).toEqual(["avif", "mp4", "webm", "webp"]);
+    expect(detail?.media.filter((m) => m.isAnimated).map((m) => m.id)).toEqual(["mp4", "webm"]);
+    expect(detail).toMatchObject({ mediaCount: 2, hasAnimatedMedia: true });
+    const page = await fetchPublishedPhotosPage(db, cdn, { limit: 24 });
+    expect(page.items[0]).toMatchObject({ mediaCount: 2, hasAnimatedMedia: true });
+  });
+
   it("returns published cards with HTTPS R2 CDN URLs and strips private/solve variants", async () => {
     const db = setupSeededDb();
 

@@ -114,4 +114,23 @@ describe("database input validators", () => {
       }).success,
     ).toBe(false);
   });
+  it("validates process formats and keeps video files out of still-only fields", () => {
+    const media = { id: "p", photoId: "p", kind: "process", sizeBytes: 500 };
+    const webm = { ...media, r2Key: "public/photos/p/media/process.webm", mimeType: "video/webm" };
+    expect(photoMediaInputSchema.safeParse(webm).success).toBe(true);
+    expect(photoMediaInputSchema.safeParse({ ...webm, kind: "annotated" }).success).toBe(false);
+    expect(photoMediaInputSchema.safeParse({ ...webm, mimeType: "video/mp4" }).success).toBe(false);
+    expect(photoMediaInputSchema.safeParse({ ...webm, thumbR2Key: webm.r2Key }).success).toBe(
+      false,
+    );
+    for (const mimeType of ["video/mp4", "image/webp", "image/avif"]) {
+      expect(
+        photoMediaInputSchema.safeParse({
+          ...media,
+          mimeType,
+          r2Key: `private/staging/p/media/process.${mimeType.split("/")[1]}`,
+        }).success,
+      ).toBe(true);
+    }
+  });
 });

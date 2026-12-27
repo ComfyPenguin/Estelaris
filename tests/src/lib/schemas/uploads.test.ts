@@ -300,7 +300,19 @@ describe("uploads schemas and R2 constraints", () => {
         "image/webp",
         "image/jpeg",
         "image/png",
+        "image/avif",
+        "video/webm",
+        "video/mp4",
       ]);
+      for (const ext of ["avif", "webm", "mp4", "webp"]) {
+        expect(
+          publicPhotoMediaKeySchema.safeParse(`public/photos/photo-1/media/process.${ext}`).success,
+        ).toBe(true);
+        expect(
+          privateStagingMediaKeySchema.safeParse(`private/staging/photo-1/media/process.${ext}`)
+            .success,
+        ).toBe(true);
+      }
       expect(MAX_COMPANION_MEDIA_SIZE_BYTES).toBe(25 * MIB);
 
       expect(mediaIdSchema.safeParse("media-orion-gif").success).toBe(true);

@@ -88,20 +88,35 @@ const companionMediaR2KeySchema = z.union([
   publicPhotoMediaKeySchema,
 ]);
 
-export const photoMediaInputSchema = z.object({
-  id: z.string().trim().min(1).max(64),
-  photoId: z.string().trim().min(1).max(64),
-  kind: z.enum(PHOTO_MEDIA_KINDS),
-  title: z.string().trim().max(200).nullable().optional(),
-  caption: z.string().trim().max(1000).nullable().optional(),
-  r2Key: companionMediaR2KeySchema,
-  thumbR2Key: companionMediaR2KeySchema.nullable().optional(),
-  mimeType: z.enum(COMPANION_MEDIA_MIME_TYPES),
-  width: z.number().int().positive().max(100000).nullable().optional(),
-  height: z.number().int().positive().max(100000).nullable().optional(),
-  sizeBytes: z.number().int().positive().max(MAX_COMPANION_MEDIA_SIZE_BYTES),
-  sortOrder: z.number().int().min(0).max(10000).default(0),
-});
+export const photoMediaInputSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64),
+    photoId: z.string().trim().min(1).max(64),
+    kind: z.enum(PHOTO_MEDIA_KINDS),
+    title: z.string().trim().max(200).nullable().optional(),
+    caption: z.string().trim().max(1000).nullable().optional(),
+    r2Key: companionMediaR2KeySchema,
+    thumbR2Key: companionMediaR2KeySchema
+      .refine((key) => !/\.(webm|mp4)$/.test(key), "A thumbnail must be an image")
+      .nullable()
+      .optional(),
+    mimeType: z.enum(COMPANION_MEDIA_MIME_TYPES),
+    width: z.number().int().positive().max(100000).nullable().optional(),
+    height: z.number().int().positive().max(100000).nullable().optional(),
+    sizeBytes: z.number().int().positive().max(MAX_COMPANION_MEDIA_SIZE_BYTES),
+    sortOrder: z.number().int().min(0).max(10000).default(0),
+  })
+  .refine(({ mimeType, kind }) => !mimeType.startsWith("video/") || kind === "process", {
+    path: ["kind"],
+    message: "Only process media can be a video",
+  })
+  .refine(
+    ({ mimeType, r2Key }) => {
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1];
+      return r2Key.endsWith(`.${extension}`);
+    },
+    { path: ["r2Key"], message: "Media extension must match its MIME type" },
+  );
 
 export const detectedObjectInputSchema = z.object({
   id: z.string().trim().min(1).max(64),

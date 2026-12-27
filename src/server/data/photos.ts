@@ -107,6 +107,16 @@ interface RawPublicMedia {
   sortOrder: number;
 }
 
+function isAnimatedMedia({ mimeType }: { mimeType: string }) {
+  return mimeType === "image/gif" || mimeType === "video/webm" || mimeType === "video/mp4";
+}
+
+function countMediaViews(media: readonly { kind: PhotoMediaKind }[]) {
+  // All process encodings belong to one view alongside the primary photo.
+  const processCount = media.filter((item) => item.kind === "process").length;
+  return 1 + media.length - Math.max(0, processCount - 1);
+}
+
 function mapPublicMedia(
   rows: readonly RawPublicMedia[],
   cdnBaseUrl: string,
@@ -129,7 +139,7 @@ function mapPublicMedia(
       height: item.height,
       sizeBytes: item.sizeBytes,
       sortOrder: item.sortOrder,
-      isAnimated: item.mimeType === "image/gif",
+      isAnimated: isAnimatedMedia(item),
     });
   }
   return mapped;
@@ -207,8 +217,8 @@ export async function fetchPublishedPhotosPage(
     const validMedia = row.media.filter(
       (item) => publicPhotoMediaKeySchema.safeParse(item.r2Key).success,
     );
-    const mediaCount = 1 + validMedia.length;
-    const hasAnimatedMedia = validMedia.some((item) => item.mimeType === "image/gif");
+    const mediaCount = countMediaViews(validMedia);
+    const hasAnimatedMedia = validMedia.some(isAnimatedMedia);
 
     return {
       id: row.id,
@@ -325,7 +335,7 @@ export async function fetchPublishedPhotoDetail(
     primaryObjectLabel: summary.primaryObjectLabel,
     primaryCategory: summary.primaryCategory,
     constellations: summary.constellations,
-    mediaCount: 1 + media.length,
+    mediaCount: countMediaViews(media),
     hasAnimatedMedia: media.some((item) => item.isAnimated),
     thumbVariant,
     webVariant,

@@ -287,6 +287,7 @@ export async function queryPublishedPhotos(
         where: like(photoMedia.r2Key, "public/photos/%"),
         columns: {
           id: true,
+          kind: true,
           r2Key: true,
           mimeType: true,
         },
