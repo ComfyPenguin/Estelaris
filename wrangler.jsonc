@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "polaris-dev",
+  "name": "estelaris-dev",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -22,74 +22,74 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "polaris-dev",
-      "database_id": "028aa338-e3cc-4df9-8ecd-fadfea0208c2",
+      "database_name": "estelaris-dev",
+      "database_id": "31f6255d-56b1-4e4d-b197-7f83af9bc7f6",
       "migrations_dir": "drizzle",
     },
   ],
   "r2_buckets": [
     {
       "binding": "R2_BUCKET",
-      "bucket_name": "polaris-dev",
-      "preview_bucket_name": "polaris-dev",
+      "bucket_name": "estelaris-dev",
+      "preview_bucket_name": "estelaris-dev",
     },
   ],
   "vars": {
     "PUBLIC_SITE_URL": "http://localhost:3000",
-    "R2_PUBLIC_BASE_URL": "https://cdn-dev.polaris.andypr.dev",
-    "R2_BUCKET_NAME": "polaris-dev",
+    "R2_PUBLIC_BASE_URL": "https://cdn-dev.estelaris.space",
+    "R2_BUCKET_NAME": "estelaris-dev",
   },
   // Bindings de Workflows (COM-14) se añadirán por entorno en su ticket.
   "env": {
     "dev": {
-      "name": "polaris-dev",
+      "name": "estelaris-dev",
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "polaris-dev",
-          "database_id": "028aa338-e3cc-4df9-8ecd-fadfea0208c2",
+          "database_name": "estelaris-dev",
+          "database_id": "31f6255d-56b1-4e4d-b197-7f83af9bc7f6",
           "migrations_dir": "drizzle",
         },
       ],
       "r2_buckets": [
         {
           "binding": "R2_BUCKET",
-          "bucket_name": "polaris-dev",
-          "preview_bucket_name": "polaris-dev",
+          "bucket_name": "estelaris-dev",
+          "preview_bucket_name": "estelaris-dev",
         },
       ],
       "vars": {
         "PUBLIC_SITE_URL": "http://localhost:3000",
-        "R2_PUBLIC_BASE_URL": "https://cdn-dev.polaris.andypr.dev",
-        "R2_BUCKET_NAME": "polaris-dev",
+        "R2_PUBLIC_BASE_URL": "https://cdn-dev.estelaris.space",
+        "R2_BUCKET_NAME": "estelaris-dev",
       },
     },
     "production": {
-      "name": "polaris",
+      "name": "estelaris",
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "polaris-prod",
-          "database_id": "c7a28c9c-ca41-4b8e-9cd5-06fc2cf4acfa",
+          "database_name": "estelaris-prod",
+          "database_id": "b98c311c-c226-440c-a23f-550d45004621",
           "migrations_dir": "drizzle",
         },
       ],
       "r2_buckets": [
         {
           "binding": "R2_BUCKET",
-          "bucket_name": "polaris-prod",
+          "bucket_name": "estelaris-prod",
         },
       ],
       "routes": [
         {
-          "pattern": "polaris.andypr.dev",
+          "pattern": "estelaris.space",
           "custom_domain": true,
         },
       ],
       "vars": {
-        "PUBLIC_SITE_URL": "https://polaris.andypr.dev",
-        "R2_PUBLIC_BASE_URL": "https://cdn.polaris.andypr.dev",
-        "R2_BUCKET_NAME": "polaris-prod",
+        "PUBLIC_SITE_URL": "https://estelaris.space",
+        "R2_PUBLIC_BASE_URL": "https://cdn.estelaris.space",
+        "R2_BUCKET_NAME": "estelaris-prod",
       },
     },
   },

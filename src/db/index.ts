@@ -9,12 +9,12 @@ export function createDb(d1: D1Database) {
   return drizzle(d1, { schema });
 }
 
-export type PolarisDb = ReturnType<typeof createDb>;
+export type EstelarisDb = ReturnType<typeof createDb>;
 
 /**
  * Resolves the active Cloudflare D1 binding from the OpenNext request context.
  */
-export async function getDb(): Promise<PolarisDb> {
+export async function getDb(): Promise<EstelarisDb> {
   const { env } = await getCloudflareContext({ async: true });
   if (!env.DB) {
     throw new Error("Cloudflare D1 binding 'DB' is not configured in the current environment.");

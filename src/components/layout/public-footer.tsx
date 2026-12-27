@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 
 /**
@@ -8,10 +9,16 @@ export function PublicFooter() {
   return (
     <footer className="border-border/70 bg-card border-t">
       <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:px-8">
-        <div className="space-y-1">
-          <p className="font-display text-foreground tracking-[0.14em] uppercase">Polaris</p>
+        <div className="space-y-1.5">
+          <Image
+            src="/brand/logo-lunar.svg"
+            alt="Estelaris"
+            width={123}
+            height={20}
+            className="h-5 w-auto"
+          />
           <p className="text-muted-foreground text-xs">
-            Observatorio digital de astrofotografía de cielo profundo · polaris.andypr.dev
+            Observatorio digital de astrofotografía de cielo profundo · estelaris.space
           </p>
         </div>
 
@@ -34,7 +41,7 @@ export function PublicFooter() {
           >
             Cielo profundo
           </Link>
-          <span className="text-muted-foreground/80 type-telemetry">© 2026 Polaris</span>
+          <span className="text-muted-foreground/80 type-telemetry">© 2026 Estelaris</span>
         </div>
       </div>
     </footer>

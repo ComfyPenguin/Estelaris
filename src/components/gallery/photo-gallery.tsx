@@ -524,7 +524,7 @@ export function PhotoGallery({
         <div className="border-border/80 bg-card/70 flex flex-col items-center justify-center gap-4 rounded-2xl border px-6 py-16 text-center backdrop-blur-xl">
           <Telescope className="text-primary size-8" aria-hidden="true" />
           <div className="space-y-1.5">
-            <h2 className="font-display text-foreground text-xl font-medium">
+            <h2 className="font-display text-foreground text-xl font-normal">
               No hay capturas que coincidan con los filtros actuales
             </h2>
             <p className="text-muted-foreground max-w-md text-sm">
@@ -547,7 +547,7 @@ export function PhotoGallery({
         <div className="border-border/80 bg-card/70 flex flex-col items-center justify-center gap-4 rounded-2xl border px-6 py-16 text-center backdrop-blur-xl">
           <Telescope className="text-primary size-8" aria-hidden="true" />
           <div className="space-y-1.5">
-            <h2 className="font-display text-foreground text-xl font-medium">
+            <h2 className="font-display text-foreground text-xl font-normal">
               Archivo en preparación
             </h2>
             <p className="text-muted-foreground max-w-md text-sm">

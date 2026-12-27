@@ -18,10 +18,10 @@ import {
   normalizeWheelDelta,
 } from "@/lib/observatory/catalog-preview";
 import {
-  POLARIS_CLOSE_GALLERY_EVENT,
-  POLARIS_NAVIGATE_SECTOR_EVENT,
-  type PolarisNavigateSectorDetail,
-  dispatchPolarisStageChange,
+  ESTELARIS_CLOSE_GALLERY_EVENT,
+  ESTELARIS_NAVIGATE_SECTOR_EVENT,
+  type EstelarisNavigateSectorDetail,
+  dispatchEstelarisStageChange,
 } from "@/lib/observatory/navigation-events";
 import {
   STARFIELD_PAN_SPAN,
@@ -199,7 +199,7 @@ export function ObservatoryHero() {
 
   useEffect(() => {
     isGalleryOpenRef.current = activeGalleryRealm !== null;
-    dispatchPolarisStageChange(activeGalleryRealm ?? "explorador");
+    dispatchEstelarisStageChange(activeGalleryRealm ?? "explorador");
   }, [activeGalleryRealm]);
 
   const triggerWarpPulse = useCallback((strength: number, direction: "forward" | "backward") => {
@@ -398,7 +398,7 @@ export function ObservatoryHero() {
     };
 
     const handleNavigateSector = (event: Event) => {
-      const detail = (event as CustomEvent<PolarisNavigateSectorDetail>).detail;
+      const detail = (event as CustomEvent<EstelarisNavigateSectorDetail>).detail;
       const targetRealm = detail?.realm;
       if (!targetRealm) return;
 
@@ -423,12 +423,12 @@ export function ObservatoryHero() {
     };
 
     window.addEventListener("popstate", handlePopState);
-    window.addEventListener(POLARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
-    window.addEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
+    window.addEventListener(ESTELARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
+    window.addEventListener(ESTELARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
     return () => {
       window.removeEventListener("popstate", handlePopState);
-      window.removeEventListener(POLARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
-      window.removeEventListener(POLARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
+      window.removeEventListener(ESTELARIS_CLOSE_GALLERY_EVENT, handleResetToExplorer);
+      window.removeEventListener(ESTELARIS_NAVIGATE_SECTOR_EVENT, handleNavigateSector);
     };
   }, [activateGalleryOverlay, switchGalleryRealm, triggerWarpPulse]);
 
@@ -678,7 +678,7 @@ export function ObservatoryHero() {
                     : "translate-y-0 scale-100 opacity-100"
                 }`}
               >
-                <h1 className="font-display text-foreground type-display text-3xl font-semibold sm:text-5xl">
+                <h1 className="font-display text-foreground type-display text-2xl leading-[1.18] font-normal sm:text-4xl">
                   Del observatorio terrestre al cielo profundo
                 </h1>
                 <p className="text-muted-foreground type-body mt-4 max-w-sm text-sm sm:text-base">
@@ -716,7 +716,7 @@ export function ObservatoryHero() {
                 <h1
                   ref={headingRef}
                   tabIndex={-1}
-                  className={`font-display text-foreground type-display font-semibold uppercase focus:outline-none focus-visible:outline-none ${
+                  className={`font-display text-foreground type-display font-normal uppercase focus:outline-none focus-visible:outline-none ${
                     isDeepSky
                       ? "text-[clamp(1.625rem,8.5vw,2.25rem)] max-md:leading-tight md:text-5xl"
                       : "text-4xl sm:text-5xl"
@@ -851,7 +851,7 @@ export function ObservatoryHero() {
                       <h2
                         ref={galleryHeadingRef}
                         tabIndex={-1}
-                        className="font-display text-foreground type-display text-xl font-semibold uppercase text-shadow-[0_1px_10px_rgba(16,17,20,0.75)] focus:outline-none focus-visible:outline-none sm:text-2xl"
+                        className="font-display text-foreground type-display text-xl font-normal uppercase text-shadow-[0_1px_10px_rgba(16,17,20,0.75)] focus:outline-none focus-visible:outline-none sm:text-2xl"
                       >
                         {galleryCategoryMeta.title}
                       </h2>

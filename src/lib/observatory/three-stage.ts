@@ -427,7 +427,7 @@ export function applyEarthNightTerminatorShader(
   const sunDirUniform = { value: sunDir.clone().normalize() };
   mat.userData.sunDirUniform = sunDirUniform;
   mat.customProgramCacheKey = () =>
-    mat.name === "Planet" ? "polaris-earth-ocean-night" : "polaris-earth-night-terminator-v1";
+    mat.name === "Planet" ? "estelaris-earth-ocean-night" : "estelaris-earth-night-terminator-v1";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSunDir = sunDirUniform;
     shader.vertexShader = shader.vertexShader
@@ -444,9 +444,9 @@ export function applyEarthNightTerminatorShader(
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        float polarisSolarDot = dot(normalize(vEarthWorldNormal), normalize(uSunDir));
-        float polarisNightMask = 1.0 - smoothstep(-0.18, 0.12, polarisSolarDot);
-        totalEmissiveRadiance *= polarisNightMask * 4.2;`,
+        float estelarisSolarDot = dot(normalize(vEarthWorldNormal), normalize(uSunDir));
+        float estelarisNightMask = 1.0 - smoothstep(-0.18, 0.12, estelarisSolarDot);
+        totalEmissiveRadiance *= estelarisNightMask * 4.2;`,
       );
     if (mat.name === "Planet") {
       // Preserve the broad ocean glint on the day side.
@@ -484,7 +484,7 @@ export function updateModelSunDirection(root: THREE.Object3D, sunDir: THREE.Vect
 }
 
 /**
- * Applies shared texture anisotropy, shadows, and Polaris procedural shader/material overrides.
+ * Applies shared texture anisotropy, shadows, and Estelaris procedural shader/material overrides.
  */
 export function polishLoadedModel(
   rawRoot: THREE.Object3D,
@@ -533,12 +533,12 @@ export function polishLoadedModel(
                 `#include <lights_fragment_begin>
                  #if NUM_DIR_LIGHTS > 0
                    // The solar light casts shadows and is first in the directional light array.
-                   DirectionalLight polarisRingSun = directionalLights[0];
-                   float incidence = max(-dot(geometryNormal, polarisRingSun.direction), 0.0);
+                   DirectionalLight estelarisRingSun = directionalLights[0];
+                   float incidence = max(-dot(geometryNormal, estelarisRingSun.direction), 0.0);
                    float forwardScatter = 0.28 + 0.5 * pow(max(
-                     -dot(geometryViewDir, polarisRingSun.direction), 0.0), 2.0);
-                   vec3 polarisRingBacklight = polarisRingSun.color * getShadowMask();
-                   reflectedLight.directDiffuse += diffuseColor.rgb * polarisRingBacklight
+                     -dot(geometryViewDir, estelarisRingSun.direction), 0.0), 2.0);
+                   vec3 estelarisRingBacklight = estelarisRingSun.color * getShadowMask();
+                   reflectedLight.directDiffuse += diffuseColor.rgb * estelarisRingBacklight
                      * incidence * forwardScatter;
                  #endif`,
               );

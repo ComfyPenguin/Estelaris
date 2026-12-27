@@ -33,7 +33,7 @@ const PHOTO_1: PublishedPhotoCardDto = {
   hasAnimatedMedia: false,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/photo-1/thumb.webp",
     mimeType: "image/webp",
     width: 800,
     height: 533,
@@ -80,7 +80,7 @@ const PHOTO_2_DETAIL: PublishedPhotoDetailDto = {
       kind: "process",
       title: "Proceso de revelado",
       caption: "Evolución del procesado.",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-2/media/orion-proceso.gif",
+      url: "https://cdn-dev.estelaris.space/public/photos/photo-2/media/orion-proceso.gif",
       thumbUrl: null,
       mimeType: "image/gif",
       width: 800,

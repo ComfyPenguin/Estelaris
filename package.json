@@ -1,5 +1,5 @@
 {
-  "name": "polaris",
+  "name": "estelaris",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.23.0",
@@ -13,6 +13,7 @@
     "deploy:prod": "opennextjs-cloudflare build --env production && opennextjs-cloudflare deploy --env production",
     "deploy": "opennextjs-cloudflare build --env production && opennextjs-cloudflare deploy --env production",
     "cf-typegen": "wrangler types cloudflare-env.d.ts --env-interface CloudflareEnv --include-main-module=false",
+    "env:pull": "infisical export --env=dev --format=dotenv --output-file=.dev.vars",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:dev": "wrangler d1 migrations apply DB --remote --env dev",

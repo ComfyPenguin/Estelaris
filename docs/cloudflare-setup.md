@@ -1,6 +1,6 @@
-# Guía operativa de Cloudflare R2, CORS, WAF y CDN en Polaris
+# Guía operativa de Cloudflare R2, CORS, WAF y CDN en Estelaris
 
-Este documento recoge la configuración, aislamiento de entornos y verificación de seguridad para los buckets de **Cloudflare R2** (`polaris-dev` y `polaris-prod`), los dominios personalizados del CDN (`cdn-dev.polaris.andypr.dev` y `cdn.polaris.andypr.dev`) y la purga de caché.
+Este documento recoge la configuración, aislamiento de entornos y verificación de seguridad para los buckets de **Cloudflare R2** (`estelaris-dev` y `estelaris-prod`), los dominios personalizados del CDN (`cdn-dev.estelaris.space` y `cdn.estelaris.space`) y la purga de caché.
 
 ---
 
@@ -10,12 +10,12 @@ El proyecto separa estrictamente desarrollo y producción tanto en D1 como en R2
 
 | Recurso | Desarrollo / Local (`--env dev`) | Producción (`--env production`) |
 | :--- | :--- | :--- |
-| **Bucket R2** | `polaris-dev` | `polaris-prod` |
+| **Bucket R2** | `estelaris-dev` | `estelaris-prod` |
 | **Binding Workers** | `R2_BUCKET` | `R2_BUCKET` |
-| **Dominio CDN público** | `https://cdn-dev.polaris.andypr.dev` | `https://cdn.polaris.andypr.dev` |
-| **Origen permitido en CORS** | `http://localhost:3000` (y previews dev si aplica) | `https://polaris.andypr.dev` |
+| **Dominio CDN público** | `https://cdn-dev.estelaris.space` | `https://cdn.estelaris.space` |
+| **Origen permitido en CORS** | `http://localhost:3000` (y previews dev si aplica) | `https://estelaris.space` |
 
-> **Regla de seguridad**: ningún test automatizado ni prueba en local debe apuntar jamás a `polaris-prod`. La función `resolveR2S3Config()` en `src/server/env.ts` valida explícitamente la correspondencia entre `R2_BUCKET_NAME` y el host de `R2_PUBLIC_BASE_URL` y rechaza cualquier URL `*.r2.dev` o sin `https://`.
+> **Regla de seguridad**: ningún test automatizado ni prueba en local debe apuntar jamás a `estelaris-prod`. La función `resolveR2S3Config()` en `src/server/env.ts` valida explícitamente la correspondencia entre `R2_BUCKET_NAME` y el host de `R2_PUBLIC_BASE_URL` y rechaza cualquier URL `*.r2.dev` o sin `https://`.
 
 ---
 
@@ -25,12 +25,12 @@ Los subdominios gestionados `*.r2.dev` omiten las reglas WAF de la zona de Cloud
 
 ```bash
 # Verificar estado actual
-pnpm exec wrangler r2 bucket dev-url get polaris-dev
-pnpm exec wrangler r2 bucket dev-url get polaris-prod
+pnpm exec wrangler r2 bucket dev-url get estelaris-dev
+pnpm exec wrangler r2 bucket dev-url get estelaris-prod
 
 # Si estuviera activo en alguno, deshabilitarlo inmediatamente
-pnpm exec wrangler r2 bucket dev-url disable polaris-dev
-pnpm exec wrangler r2 bucket dev-url disable polaris-prod
+pnpm exec wrangler r2 bucket dev-url disable estelaris-dev
+pnpm exec wrangler r2 bucket dev-url disable estelaris-prod
 ```
 
 Salida esperada en ambos buckets:
@@ -42,7 +42,7 @@ Salida esperada en ambos buckets:
 
 El navegador sube los derivados (`thumb.webp`, `web.webp`, `solve.jpg` y `full.<ext>`) directamente al endpoint S3 de R2 mediante `PUT` firmado con `Content-Type` y `Content-Length` acotados a `private/staging/<photoId>/...`.
 
-### Política recomendada para `polaris-dev` (`cors-dev.json` temporal, no commitear si contiene dominios locales específicos innecesarios)
+### Política recomendada para `estelaris-dev` (`cors-dev.json` temporal, no commitear si contiene dominios locales específicos innecesarios)
 
 ```json
 {
@@ -60,14 +60,14 @@ El navegador sube los derivados (`thumb.webp`, `web.webp`, `solve.jpg` y `full.<
 }
 ```
 
-### Política recomendada para `polaris-prod`
+### Política recomendada para `estelaris-prod`
 
 ```json
 {
   "rules": [
     {
       "allowed": {
-        "origins": ["https://polaris.andypr.dev"],
+        "origins": ["https://estelaris.space"],
         "methods": ["PUT"],
         "headers": ["Content-Type"]
       },
@@ -81,11 +81,11 @@ El navegador sube los derivados (`thumb.webp`, `web.webp`, `solve.jpg` y `full.<
 Aplicación y verificación con Wrangler:
 
 ```bash
-pnpm exec wrangler r2 bucket cors set polaris-dev --file cors-dev.json
-pnpm exec wrangler r2 bucket cors set polaris-prod --file cors-prod.json
+pnpm exec wrangler r2 bucket cors set estelaris-dev --file cors-dev.json
+pnpm exec wrangler r2 bucket cors set estelaris-prod --file cors-prod.json
 
-pnpm exec wrangler r2 bucket cors list polaris-dev
-pnpm exec wrangler r2 bucket cors list polaris-prod
+pnpm exec wrangler r2 bucket cors list estelaris-dev
+pnpm exec wrangler r2 bucket cors list estelaris-prod
 ```
 
 Notas clave de compatibilidad:
@@ -94,18 +94,18 @@ Notas clave de compatibilidad:
 
 ---
 
-## 4. Dominios personalizados (`cdn*.polaris.andypr.dev`) y regla WAF deny-by-default
+## 4. Dominios personalizados (`cdn*.estelaris.space`) y regla WAF deny-by-default
 
-Antes de conectar los dominios personalizados a los buckets, crea la **WAF Custom Rule** en la zona `andypr.dev` para aplicar aislamiento **deny-by-default**: todo lo que no empiece por `/public/photos/` debe bloquearse en el edge.
+Antes de conectar los dominios personalizados a los buckets, crea la **WAF Custom Rule** en la zona `estelaris.space` para aplicar aislamiento **deny-by-default**: todo lo que no empiece por `/public/photos/` debe bloquearse en el edge.
 
 ### Regla WAF Custom Rule (obligatoria antes de exponer objetos)
 
-1. En Cloudflare Dashboard → Zona `andypr.dev` → **Security** → **WAF** → **Custom rules** → **Create rule**.
-2. Nombre: `Polaris R2 CDN - Block non-public prefixes`.
+1. En Cloudflare Dashboard → Zona `estelaris.space` → **Security** → **WAF** → **Custom rules** → **Create rule**.
+2. Nombre: `Estelaris R2 CDN - Block non-public prefixes`.
 3. Expresión (**Edit expression**):
 
 ```text
-(http.host in {"cdn.polaris.andypr.dev" "cdn-dev.polaris.andypr.dev"} and not starts_with(http.request.uri.path, "/public/photos/"))
+(http.host in {"cdn.estelaris.space" "cdn-dev.estelaris.space"} and not starts_with(http.request.uri.path, "/public/photos/"))
 ```
 
 4. Acción: **Block**.
@@ -116,30 +116,30 @@ Antes de conectar los dominios personalizados a los buckets, crea la **WAF Custo
 Solo tras activar la regla WAF:
 
 ```bash
-pnpm exec wrangler r2 bucket domain add polaris-dev --domain cdn-dev.polaris.andypr.dev --zone-id <CF_ZONE_ID>
-pnpm exec wrangler r2 bucket domain add polaris-prod --domain cdn.polaris.andypr.dev --zone-id <CF_ZONE_ID>
+pnpm exec wrangler r2 bucket domain add estelaris-dev --domain cdn-dev.estelaris.space --zone-id <CF_ZONE_ID>
+pnpm exec wrangler r2 bucket domain add estelaris-prod --domain cdn.estelaris.space --zone-id <CF_ZONE_ID>
 
-pnpm exec wrangler r2 bucket domain list polaris-dev
-pnpm exec wrangler r2 bucket domain list polaris-prod
+pnpm exec wrangler r2 bucket domain list estelaris-dev
+pnpm exec wrangler r2 bucket domain list estelaris-prod
 ```
 
 ### Regla de caché recomendada
 
-En **Caching** → **Cache Rules**, configura una regla para `http.host in {"cdn.polaris.andypr.dev" "cdn-dev.polaris.andypr.dev"}` y `starts_with(http.request.uri.path, "/public/photos/")` con **Eligible for cache** (respetando la cabecera `Cache-Control: public, max-age=31536000, immutable` que asigna `promotePhotoVariantsToPublic()`).
+En **Caching** → **Cache Rules**, configura una regla para `http.host in {"cdn.estelaris.space" "cdn-dev.estelaris.space"}` y `starts_with(http.request.uri.path, "/public/photos/")` con **Eligible for cache** (respetando la cabecera `Cache-Control: public, max-age=31536000, immutable` que asigna `promotePhotoVariantsToPublic()`).
 
 Al despublicar o eliminar una captura, `unpublishPhotoFromPublic()` y `deletePhotoAssets()` borran los objetos bajo `public/photos/<photoId>/` y llaman a `purgePhotoCdnCache()`, que invoca:
 
-`POST https://api.cloudflare.com/client/v4/zones/{CF_ZONE_ID}/purge_cache` con `{ "prefixes": ["cdn.polaris.andypr.dev/public/photos/<photoId>/"] }` (sin esquema `https://` y con barra final para no afectar a IDs con prefijo común).
+`POST https://api.cloudflare.com/client/v4/zones/{CF_ZONE_ID}/purge_cache` con `{ "prefixes": ["cdn.estelaris.space/public/photos/<photoId>/"] }` (sin esquema `https://` y con barra final para no afectar a IDs con prefijo común).
 
 ### Checklist de verificación con `curl`
 
 ```bash
 # Debe devolver 403 Forbidden (bloqueado por WAF antes de llegar a R2)
-curl -I https://cdn-dev.polaris.andypr.dev/private/staging/test-id/web.webp
-curl -I https://cdn-dev.polaris.andypr.dev/
+curl -I https://cdn-dev.estelaris.space/private/staging/test-id/web.webp
+curl -I https://cdn-dev.estelaris.space/
 
 # Debe devolver 200 OK solo tras publicar la captura en public/photos/
-curl -I https://cdn-dev.polaris.andypr.dev/public/photos/test-id/web.webp
+curl -I https://cdn-dev.estelaris.space/public/photos/test-id/web.webp
 ```
 
 ---
@@ -149,20 +149,20 @@ curl -I https://cdn-dev.polaris.andypr.dev/public/photos/test-id/web.webp
 ### Credenciales R2 (mínimo privilegio)
 
 En **R2 Object Storage** → **Manage R2 API Tokens**:
-- Crea un token separado por entorno (`polaris-dev` y `polaris-prod`).
-- Permiso: **Object Read & Write** restringido únicamente al bucket correspondiente (`polaris-dev` o `polaris-prod`), nunca a todos los buckets de la cuenta.
+- Crea un token separado por entorno (`estelaris-dev` y `estelaris-prod`).
+- Permiso: **Object Read & Write** restringido únicamente al bucket correspondiente (`estelaris-dev` o `estelaris-prod`), nunca a todos los buckets de la cuenta.
 - Guarda `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`.
 
 ### Token de purga de caché CDN
 
 En **My Profile / Account** → **API Tokens** → **Create Custom Token**:
 - Permiso: `Zone` → `Cache Purge` → `Purge`.
-- Zone Resources: `Include` → `Specific zone` → `andypr.dev`.
+- Zone Resources: `Include` → `Specific zone` → `estelaris.space`.
 - Guarda `CF_ZONE_ID` y `CF_CACHE_PURGE_API_TOKEN`.
 
 ### Configuración en local y en Cloudflare Workers
 
-- **En local**: copia `.env.example` a `.dev.vars` (ignorado por Git) y rellena los valores apuntando **exclusivamente** a `polaris-dev` y `https://cdn-dev.polaris.andypr.dev`.
+- **En local**: copia `.env.example` a `.dev.vars` (ignorado por Git) y rellena los valores apuntando **exclusivamente** a `estelaris-dev` y `https://cdn-dev.estelaris.space`. Si gestionas los secretos con **Infisical**, puedes ejecutar `infisical init` (`.infisical.*` está ignorado en `.gitignore`) y refrescar `.dev.vars` sin exponer valores por consola mediante `pnpm run env:pull`.
 - **En Cloudflare Workers**: carga los secretos por entorno mediante `wrangler secret put`:
 
 ```bash
@@ -180,6 +180,6 @@ done
 
 Para evitar que subidas interrumpidas o artefactos temporales `solve.jpg` huérfanos consuman la cuota gratuita de **10 GB/mes** en R2 Standard sin comprometer los borradores:
 
-- Tanto en `polaris-dev` como en `polaris-prod`, configura la regla de **Object Lifecycle** para **abortar cargas multipart incompletas tras 1 día**.
+- Tanto en `estelaris-dev` como en `estelaris-prod`, configura la regla de **Object Lifecycle** para **abortar cargas multipart incompletas tras 1 día**.
 - **No** apliques expiración automática general sobre el prefijo `private/staging/` en ninguno de los dos entornos: `private/staging/<photoId>/` conserva `thumb.webp`, `web.webp` y `full.<ext>` necesarios cuando una captura en borrador o despublicada mediante `unpublishPhotoFromPublic()` vuelve a publicarse con `promotePhotoVariantsToPublic()`.
 - Para limpiar los temporales de resolución astrométrica y capturas descartadas, confía en `deleteStagingSolveArtifact()` (elimina `solve.jpg`) y `deletePhotoAssets()`, o limpia en un job periódico únicamente objetos de staging identificados en D1 como abandonados.

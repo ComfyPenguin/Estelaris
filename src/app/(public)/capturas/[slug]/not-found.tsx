@@ -11,7 +11,7 @@ export default function CaptureNotFoundPage() {
     >
       <div className="flex max-w-md flex-col items-center gap-6 text-center">
         <div className="space-y-2">
-          <h1 className="text-foreground type-display text-2xl font-medium sm:text-3xl">
+          <h1 className="text-foreground type-display text-2xl font-normal sm:text-3xl">
             Captura no encontrada
           </h1>
           <p className="text-muted-foreground type-body text-sm">

@@ -6,7 +6,7 @@ import { purgeCdnUrls, purgePhotoCdnCache } from "@/server/r2/cdn-purge";
 const TEST_PURGE_CONFIG: CdnPurgeConfig = {
   zoneId: "test-zone-123",
   apiToken: "test-secret-purge-token",
-  publicBaseUrl: "https://cdn-dev.polaris.andypr.dev",
+  publicBaseUrl: "https://cdn-dev.estelaris.space",
 };
 
 describe("Cloudflare CDN cache purge client", () => {
@@ -30,7 +30,7 @@ describe("Cloudflare CDN cache purge client", () => {
 
       expect(result).toEqual({
         purged: true,
-        prefixes: ["cdn-dev.polaris.andypr.dev/public/photos/photo-m42/"],
+        prefixes: ["cdn-dev.estelaris.space/public/photos/photo-m42/"],
         cloudflareResultId: "purge-op-999",
       });
 
@@ -43,7 +43,7 @@ describe("Cloudflare CDN cache purge client", () => {
         "Content-Type": "application/json",
       });
       expect(JSON.parse(String(init?.body))).toEqual({
-        prefixes: ["cdn-dev.polaris.andypr.dev/public/photos/photo-m42/"],
+        prefixes: ["cdn-dev.estelaris.space/public/photos/photo-m42/"],
       });
     });
 
@@ -98,7 +98,7 @@ describe("Cloudflare CDN cache purge client", () => {
     it("batches file purges in groups of 30 URLs", async () => {
       const urls = Array.from(
         { length: 35 },
-        (_, index) => `https://cdn-dev.polaris.andypr.dev/public/photos/p-${index}/web.webp`,
+        (_, index) => `https://cdn-dev.estelaris.space/public/photos/p-${index}/web.webp`,
       );
 
       const fetchMock = vi
@@ -146,11 +146,11 @@ describe("Cloudflare CDN cache purge client", () => {
     it("rejects mismatched hosts, r2.dev URLs, and URLs outside public/photos/", async () => {
       const fetchMock = vi.fn<typeof fetch>();
       const badUrls = [
-        "https://cdn.polaris.andypr.dev/public/photos/photo-1/web.webp",
+        "https://cdn.estelaris.space/public/photos/photo-1/web.webp",
         "https://pub-123.r2.dev/public/photos/photo-1/web.webp",
-        "http://cdn-dev.polaris.andypr.dev/public/photos/photo-1/web.webp",
-        "https://cdn-dev.polaris.andypr.dev/private/staging/photo-1/web.webp",
-        "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/solve.jpg",
+        "http://cdn-dev.estelaris.space/public/photos/photo-1/web.webp",
+        "https://cdn-dev.estelaris.space/private/staging/photo-1/web.webp",
+        "https://cdn-dev.estelaris.space/public/photos/photo-1/solve.jpg",
       ];
 
       for (const badUrl of badUrls) {
@@ -172,7 +172,7 @@ describe("Cloudflare CDN cache purge client", () => {
           Response.json({ success: true, result: { id: "query-purge-1" } }, { status: 200 }),
         );
 
-      const urlWithQuery = "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/web.webp?v=2";
+      const urlWithQuery = "https://cdn-dev.estelaris.space/public/photos/photo-1/web.webp?v=2";
       const result = await purgeCdnUrls([urlWithQuery], TEST_PURGE_CONFIG, {
         fetchImpl: fetchMock,
       });

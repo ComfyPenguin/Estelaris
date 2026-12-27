@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getDb, type PolarisDb } from "@/db";
+import { getDb, type EstelarisDb } from "@/db";
 import { searchCatalogObjects } from "@/db/queries";
 import {
   getConstellationNameEs,
@@ -13,7 +13,7 @@ import type { CatalogSearchItemDto, CatalogSearchQuery } from "@/lib/schemas/cat
  * Searches OpenNGC catalog entries and maps rows to minimal public Spanish DTOs.
  */
 export async function fetchCatalogSearch(
-  db: PolarisDb,
+  db: EstelarisDb,
   params: Partial<CatalogSearchQuery> = {},
 ): Promise<CatalogSearchItemDto[]> {
   const rows = await searchCatalogObjects(db, {

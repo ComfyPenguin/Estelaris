@@ -49,7 +49,7 @@ describe("public photos DAL", () => {
         sizeBytes: 100,
       });
     }
-    const cdn = "https://cdn-dev.polaris.andypr.dev";
+    const cdn = "https://cdn-dev.estelaris.space";
     const detail = await fetchPublishedPhotoDetail(db, cdn, "demo-test");
     expect(detail?.media.map((m) => m.id)).toEqual(["avif", "mp4", "webm", "webp"]);
     expect(detail?.media.filter((m) => m.isAnimated).map((m) => m.id)).toEqual(["mp4", "webm"]);
@@ -197,7 +197,7 @@ describe("public photos DAL", () => {
       },
     ]);
 
-    const page = await fetchPublishedPhotosPage(db, "https://cdn-dev.polaris.andypr.dev", {
+    const page = await fetchPublishedPhotosPage(db, "https://cdn-dev.estelaris.space", {
       limit: 24,
     });
 
@@ -212,17 +212,17 @@ describe("public photos DAL", () => {
       hasAnimatedMedia: true,
       thumbVariant: {
         kind: "thumb",
-        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/thumb.webp",
+        url: "https://cdn-dev.estelaris.space/public/photos/photo-1/thumb.webp",
       },
       webVariant: {
         kind: "web",
-        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/web.webp",
+        url: "https://cdn-dev.estelaris.space/public/photos/photo-1/web.webp",
       },
     });
 
     const detail = await fetchPublishedPhotoDetail(
       db,
-      "https://cdn-dev.polaris.andypr.dev",
+      "https://cdn-dev.estelaris.space",
       "andromeda-m31",
     );
     expect(detail).not.toBeNull();
@@ -235,9 +235,9 @@ describe("public photos DAL", () => {
         kind: "process",
         title: "Secuencia de procesado",
         caption: "De tomas crudas a estirado no lineal.",
-        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-proceso.gif",
+        url: "https://cdn-dev.estelaris.space/public/photos/photo-1/media/m31-proceso.gif",
         thumbUrl:
-          "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-proceso-thumb.png",
+          "https://cdn-dev.estelaris.space/public/photos/photo-1/media/m31-proceso-thumb.png",
         mimeType: "image/gif",
         width: 900,
         height: 600,
@@ -250,7 +250,7 @@ describe("public photos DAL", () => {
         kind: "annotated",
         title: "Estrellas etiquetadas",
         caption: "Núcleo de M31 y galaxias satélites M32 y M110.",
-        url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-1/media/m31-anotada.png",
+        url: "https://cdn-dev.estelaris.space/public/photos/photo-1/media/m31-anotada.png",
         thumbUrl: null,
         mimeType: "image/png",
         width: 1200,
@@ -264,11 +264,7 @@ describe("public photos DAL", () => {
     expect(detail?.detectedObjects[0]?.catalogObject?.constellationName).toBe("Andrómeda");
 
     expect(
-      await fetchPublishedPhotoDetail(
-        db,
-        "https://cdn-dev.polaris.andypr.dev",
-        "andromeda-borrador",
-      ),
+      await fetchPublishedPhotoDetail(db, "https://cdn-dev.estelaris.space", "andromeda-borrador"),
     ).toBeNull();
 
     const facets = await fetchPublishedPhotoFacets(db);
@@ -300,7 +296,7 @@ describe("public photos DAL", () => {
       source: "manual",
     });
 
-    const planetaryPage = await fetchPublishedPhotosPage(db, "https://cdn-dev.polaris.andypr.dev", {
+    const planetaryPage = await fetchPublishedPhotosPage(db, "https://cdn-dev.estelaris.space", {
       category: "planetaria",
       limit: 24,
     });

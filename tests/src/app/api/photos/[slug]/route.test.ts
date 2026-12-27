@@ -4,11 +4,11 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDrizzleMigrations, createInMemoryD1 } from "@tests/helpers/d1-sqlite";
-import { createDb, type PolarisDb } from "@/db";
+import { createDb, type EstelarisDb } from "@/db";
 import { buildOpenNgcSeedSql, parseOpenNgcCsv } from "@/db/openngc";
 import { detectedObjects, equipmentProfiles, photoMedia, photos, photoVariants } from "@/db/schema";
 
-let activeDb: PolarisDb;
+let activeDb: EstelarisDb;
 
 vi.mock("@/db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/db")>();
@@ -22,7 +22,7 @@ vi.mock("@/server/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/env")>();
   return {
     ...actual,
-    getPublicCdnBaseUrl: vi.fn(async () => "https://cdn-dev.polaris.andypr.dev"),
+    getPublicCdnBaseUrl: vi.fn(async () => "https://cdn-dev.estelaris.space"),
   };
 });
 
@@ -147,7 +147,7 @@ describe("GET /api/photos/[slug]", () => {
     expect(body.photo.mediaCount).toBe(2);
     expect(body.photo.variants.map((v) => v.kind)).toEqual(["web"]);
     expect(body.photo.media.map((m) => m.url)).toEqual([
-      "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/media/anotada.png",
+      "https://cdn-dev.estelaris.space/public/photos/photo-m31/media/anotada.png",
     ]);
     expect(body.photo.equipment?.name).toBe("FRA400");
   });

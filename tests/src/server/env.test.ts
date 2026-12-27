@@ -32,28 +32,28 @@ describe("server environment resolution", () => {
         R2_ACCOUNT_ID: "testr2account1234",
         R2_ACCESS_KEY_ID: "test-r2-access-key",
         R2_SECRET_ACCESS_KEY: "test-r2-secret-key",
-        R2_BUCKET_NAME: "polaris-dev",
-        R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev/",
+        R2_BUCKET_NAME: "estelaris-dev",
+        R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space/",
       });
 
       expect(devConfig).toEqual({
         accountId: "testr2account1234",
         accessKeyId: "test-r2-access-key",
         secretAccessKey: "test-r2-secret-key",
-        bucketName: "polaris-dev",
-        publicBaseUrl: "https://cdn-dev.polaris.andypr.dev",
+        bucketName: "estelaris-dev",
+        publicBaseUrl: "https://cdn-dev.estelaris.space",
       });
 
       const prodConfig = resolveR2S3Config({
         R2_ACCOUNT_ID: "testr2account1234",
         R2_ACCESS_KEY_ID: "test-r2-access-key",
         R2_SECRET_ACCESS_KEY: "test-r2-secret-key",
-        R2_BUCKET_NAME: "polaris-prod",
-        R2_PUBLIC_BASE_URL: "https://cdn.polaris.andypr.dev",
+        R2_BUCKET_NAME: "estelaris-prod",
+        R2_PUBLIC_BASE_URL: "https://cdn.estelaris.space",
       });
 
-      expect(prodConfig.bucketName).toBe("polaris-prod");
-      expect(prodConfig.publicBaseUrl).toBe("https://cdn.polaris.andypr.dev");
+      expect(prodConfig.bucketName).toBe("estelaris-prod");
+      expect(prodConfig.publicBaseUrl).toBe("https://cdn.estelaris.space");
     });
 
     it("rejects *.r2.dev, non-https URLs, unknown buckets, and dev/prod mismatches", () => {
@@ -66,7 +66,7 @@ describe("server environment resolution", () => {
       expect(() =>
         resolveR2S3Config({
           ...base,
-          R2_BUCKET_NAME: "polaris-dev",
+          R2_BUCKET_NAME: "estelaris-dev",
           R2_PUBLIC_BASE_URL: "https://pub-abc.r2.dev",
         }),
       ).toThrowError(AppError);
@@ -74,8 +74,8 @@ describe("server environment resolution", () => {
       expect(() =>
         resolveR2S3Config({
           ...base,
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "http://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "http://cdn-dev.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -83,7 +83,7 @@ describe("server environment resolution", () => {
         resolveR2S3Config({
           ...base,
           R2_BUCKET_NAME: "arbitrary-bucket",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -91,8 +91,8 @@ describe("server environment resolution", () => {
       expect(() =>
         resolveR2S3Config({
           ...base,
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "https://cdn.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "https://cdn.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -100,8 +100,8 @@ describe("server environment resolution", () => {
       expect(() =>
         resolveR2S3Config({
           ...base,
-          R2_BUCKET_NAME: "polaris-prod",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-prod",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         }),
       ).toThrowError(AppError);
     });
@@ -112,8 +112,8 @@ describe("server environment resolution", () => {
           R2_ACCOUNT_ID: "testr2account1234",
           R2_ACCESS_KEY_ID: "test-r2-access-key",
           R2_SECRET_ACCESS_KEY: "",
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -122,8 +122,8 @@ describe("server environment resolution", () => {
           R2_ACCOUNT_ID: "",
           R2_ACCESS_KEY_ID: "test-r2-access-key",
           R2_SECRET_ACCESS_KEY: "super-sensitive-secret-value",
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         });
       } catch (error) {
         expect(error).toBeInstanceOf(AppError);
@@ -139,8 +139,8 @@ describe("server environment resolution", () => {
             R2_ACCOUNT_ID: badAccountId,
             R2_ACCESS_KEY_ID: "test-r2-access-key",
             R2_SECRET_ACCESS_KEY: "test-r2-secret-key",
-            R2_BUCKET_NAME: "polaris-dev",
-            R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+            R2_BUCKET_NAME: "estelaris-dev",
+            R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
           }),
         ).toThrowError(AppError);
       }
@@ -153,12 +153,12 @@ describe("server environment resolution", () => {
         resolveCdnPurgeConfig({
           CF_ZONE_ID: "test-zone-id",
           CF_CACHE_PURGE_API_TOKEN: "test-purge-token",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev/",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space/",
         }),
       ).toEqual({
         zoneId: "test-zone-id",
         apiToken: "test-purge-token",
-        publicBaseUrl: "https://cdn-dev.polaris.andypr.dev",
+        publicBaseUrl: "https://cdn-dev.estelaris.space",
       });
     });
 
@@ -175,7 +175,7 @@ describe("server environment resolution", () => {
         resolveCdnPurgeConfig({
           CF_ZONE_ID: "",
           CF_CACHE_PURGE_API_TOKEN: "super-secret-purge-token",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         });
       } catch (error) {
         expect(error).toBeInstanceOf(AppError);
@@ -189,8 +189,8 @@ describe("server environment resolution", () => {
         resolveCdnPurgeConfig({
           CF_ZONE_ID: "test-zone-id",
           CF_CACHE_PURGE_API_TOKEN: "test-purge-token",
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "https://cdn.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "https://cdn.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -198,8 +198,8 @@ describe("server environment resolution", () => {
         resolveCdnPurgeConfig({
           CF_ZONE_ID: "test-zone-id",
           CF_CACHE_PURGE_API_TOKEN: "test-purge-token",
-          R2_BUCKET_NAME: "polaris-prod",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-prod",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         }),
       ).toThrowError(AppError);
 
@@ -207,13 +207,13 @@ describe("server environment resolution", () => {
         resolveCdnPurgeConfig({
           CF_ZONE_ID: "test-zone-id",
           CF_CACHE_PURGE_API_TOKEN: "test-purge-token",
-          R2_BUCKET_NAME: "polaris-dev",
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev",
+          R2_BUCKET_NAME: "estelaris-dev",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space",
         }),
       ).toEqual({
         zoneId: "test-zone-id",
         apiToken: "test-purge-token",
-        publicBaseUrl: "https://cdn-dev.polaris.andypr.dev",
+        publicBaseUrl: "https://cdn-dev.estelaris.space",
       });
     });
   });
@@ -222,11 +222,11 @@ describe("server environment resolution", () => {
     it("normalizes explicit R2_PUBLIC_BASE_URL and falls back to default CDN origin", () => {
       expect(
         resolvePublicCdnBaseUrl({
-          R2_PUBLIC_BASE_URL: "https://cdn-dev.polaris.andypr.dev/",
+          R2_PUBLIC_BASE_URL: "https://cdn-dev.estelaris.space/",
         }),
-      ).toBe("https://cdn-dev.polaris.andypr.dev");
+      ).toBe("https://cdn-dev.estelaris.space");
 
-      expect(resolvePublicCdnBaseUrl({})).toBe("https://cdn.polaris.andypr.dev");
+      expect(resolvePublicCdnBaseUrl({})).toBe("https://cdn.estelaris.space");
     });
 
     it("throws CONFIGURATION_ERROR on *.r2.dev or non-https URLs", () => {
@@ -238,7 +238,7 @@ describe("server environment resolution", () => {
 
       expect(() =>
         resolvePublicCdnBaseUrl({
-          R2_PUBLIC_BASE_URL: "http://cdn.polaris.andypr.dev",
+          R2_PUBLIC_BASE_URL: "http://cdn.estelaris.space",
         }),
       ).toThrowError(AppError);
     });

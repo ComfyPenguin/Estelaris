@@ -145,8 +145,8 @@ describe("Observatory shared Three.js stage", () => {
     );
 
     expect(oceanShader.fragmentShader).toContain("roughnessFactor = max(roughnessFactor, 0.32)");
-    expect(oceanShader.fragmentShader).toContain("polarisNightMask");
-    expect(earth.planetMat.customProgramCacheKey?.()).toBe("polaris-earth-ocean-night");
+    expect(oceanShader.fragmentShader).toContain("estelarisNightMask");
+    expect(earth.planetMat.customProgramCacheKey?.()).toBe("estelaris-earth-ocean-night");
     expect(earth.planetMat.transparent).toBe(false);
     expect(earth.planetMat.map?.anisotropy).toBe(8);
     expect(earth.planetMat.emissiveMap?.anisotropy).toBe(8);
@@ -166,7 +166,7 @@ describe("Observatory shared Three.js stage", () => {
 
     const customMat = new THREE.MeshStandardMaterial({ name: "custom" });
     applyEarthNightTerminatorShader(customMat, new THREE.Vector3(1, 0, 0));
-    expect(customMat.customProgramCacheKey?.()).toBe("polaris-earth-night-terminator-v1");
+    expect(customMat.customProgramCacheKey?.()).toBe("estelaris-earth-night-terminator-v1");
     expect(customMat.userData.sunDirUniform).toBeDefined();
   });
 
@@ -263,8 +263,8 @@ describe("Observatory shared Three.js stage", () => {
       shader as Parameters<THREE.Material["onBeforeCompile"]>[0],
       {} as THREE.WebGLRenderer,
     );
-    expect(shader.fragmentShader).toContain("polarisRingBacklight");
-    expect(shader.fragmentShader).toContain("polarisRingSun.color * getShadowMask()");
+    expect(shader.fragmentShader).toContain("estelarisRingBacklight");
+    expect(shader.fragmentShader).toContain("estelarisRingSun.color * getShadowMask()");
   });
 
   it("reduces ambient fill at Saturn without changing the lighting of the other views", () => {

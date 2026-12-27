@@ -29,6 +29,9 @@ build/
 .env
 .env.*
 !.env.example
+.infisical.json
+.infisical.yaml
+.infisical.yml
 
 # Security / certificates
 *.pem

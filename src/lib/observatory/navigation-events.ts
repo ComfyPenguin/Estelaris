@@ -1,34 +1,34 @@
 import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
 
-export type PolarisSector = "explorador" | CelestialCategoryId;
+export type EstelarisSector = "explorador" | CelestialCategoryId;
 
-export const POLARIS_CLOSE_GALLERY_EVENT = "polaris:close-gallery";
-export const POLARIS_NAVIGATE_SECTOR_EVENT = "polaris:navigate-sector";
-export const POLARIS_STAGE_CHANGE_EVENT = "polaris:stage-change";
+export const ESTELARIS_CLOSE_GALLERY_EVENT = "estelaris:close-gallery";
+export const ESTELARIS_NAVIGATE_SECTOR_EVENT = "estelaris:navigate-sector";
+export const ESTELARIS_STAGE_CHANGE_EVENT = "estelaris:stage-change";
 
-export interface PolarisNavigateSectorDetail {
+export interface EstelarisNavigateSectorDetail {
   readonly realm: CelestialCategoryId;
 }
 
-export interface PolarisStageChangeDetail {
-  readonly sector: PolarisSector;
+export interface EstelarisStageChangeDetail {
+  readonly sector: EstelarisSector;
 }
 
 /**
  * Requests closing any open integrated gallery overlay and returning cleanly to `/`.
  */
-export function dispatchPolarisCloseGallery(): void {
+export function dispatchEstelarisCloseGallery(): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(POLARIS_CLOSE_GALLERY_EVENT));
+  window.dispatchEvent(new Event(ESTELARIS_CLOSE_GALLERY_EVENT));
 }
 
 /**
  * Requests orbital flight to the target celestial sector and opening its integrated gallery on arrival.
  */
-export function dispatchPolarisNavigateSector(realm: CelestialCategoryId): void {
+export function dispatchEstelarisNavigateSector(realm: CelestialCategoryId): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
-    new CustomEvent<PolarisNavigateSectorDetail>(POLARIS_NAVIGATE_SECTOR_EVENT, {
+    new CustomEvent<EstelarisNavigateSectorDetail>(ESTELARIS_NAVIGATE_SECTOR_EVENT, {
       detail: { realm },
     }),
   );
@@ -37,10 +37,10 @@ export function dispatchPolarisNavigateSector(realm: CelestialCategoryId): void 
 /**
  * Broadcasts the currently active header sector so `PublicHeader` reflects live gallery/explorer state.
  */
-export function dispatchPolarisStageChange(sector: PolarisSector): void {
+export function dispatchEstelarisStageChange(sector: EstelarisSector): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
-    new CustomEvent<PolarisStageChangeDetail>(POLARIS_STAGE_CHANGE_EVENT, {
+    new CustomEvent<EstelarisStageChangeDetail>(ESTELARIS_STAGE_CHANGE_EVENT, {
       detail: { sector },
     }),
   );

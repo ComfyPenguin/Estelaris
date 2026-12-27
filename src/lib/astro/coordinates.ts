@@ -323,14 +323,14 @@ export function formatFocalRatio(
 }
 
 /**
- * Returns OpenNGC / celestial `object_type` codes matching a public Polaris category.
+ * Returns OpenNGC / celestial `object_type` codes matching a public Estelaris category.
  */
 export function getObjectTypesForCategory(category: PhotoCategory): readonly string[] {
   return OBJECT_TYPES_BY_CATEGORY[category];
 }
 
 /**
- * Maps an OpenNGC / celestial `object_type` string to a specific public Polaris category.
+ * Maps an OpenNGC / celestial `object_type` string to a specific public Estelaris category.
  */
 export function mapObjectTypeToCategory(
   objectType: string | null | undefined,
@@ -355,7 +355,7 @@ export function mapObjectTypeToCategory(
 }
 
 /**
- * Returns the Spanish display label for a public Polaris category.
+ * Returns the Spanish display label for a public Estelaris category.
  */
 export function getCategoryLabelEs(category: PhotoCategory): string {
   return CATEGORY_LABELS_ES[category];

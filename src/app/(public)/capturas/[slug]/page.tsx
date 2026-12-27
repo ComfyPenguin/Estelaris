@@ -31,13 +31,13 @@ export async function generateMetadata({ params }: CaptureDetailPageProps): Prom
   const ogImage = photo.webVariant ?? photo.thumbVariant;
   const description =
     photo.description ??
-    `Observación astronómica ${photo.primaryObjectLabel ? `de ${photo.primaryObjectLabel} ` : ""}con telemetría astrométrica y equipo óptico en Polaris.`;
+    `Observación astronómica ${photo.primaryObjectLabel ? `de ${photo.primaryObjectLabel} ` : ""}con telemetría astrométrica y equipo óptico en Estelaris.`;
 
   return {
     title: photo.title,
     description,
     openGraph: {
-      title: `${photo.title} · Polaris`,
+      title: `${photo.title} · Estelaris`,
       description,
       type: "article",
       ...(ogImage

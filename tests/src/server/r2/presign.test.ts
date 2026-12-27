@@ -13,8 +13,8 @@ const TEST_R2_CONFIG: R2S3Config = {
   accountId: "testr2account1234",
   accessKeyId: "test-r2-access-key",
   secretAccessKey: "test-r2-secret-key",
-  bucketName: "polaris-dev",
-  publicBaseUrl: "https://cdn-dev.polaris.andypr.dev",
+  bucketName: "estelaris-dev",
+  publicBaseUrl: "https://cdn-dev.estelaris.space",
 };
 
 describe("R2 S3 client and presigned upload URLs", () => {
@@ -119,7 +119,7 @@ describe("R2 S3 client and presigned upload URLs", () => {
     const parsed = new URL(localUpload.url);
     expect(parsed.origin).toBe("http://localhost:8787");
     expect(parsed.pathname).toBe(
-      "/cdn-cgi/local/r2/s3/polaris-dev/private/staging/local-test-1/thumb.webp",
+      "/cdn-cgi/local/r2/s3/estelaris-dev/private/staging/local-test-1/thumb.webp",
     );
   });
 

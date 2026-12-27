@@ -4,10 +4,10 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDrizzleMigrations, createInMemoryD1 } from "@tests/helpers/d1-sqlite";
-import { createDb, type PolarisDb } from "@/db";
+import { createDb, type EstelarisDb } from "@/db";
 import { buildOpenNgcSeedSql, parseOpenNgcCsv } from "@/db/openngc";
 
-let activeDb: PolarisDb;
+let activeDb: EstelarisDb;
 
 vi.mock("@/db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/db")>();

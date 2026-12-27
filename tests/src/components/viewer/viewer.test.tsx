@@ -34,7 +34,7 @@ const SAMPLE_DETAIL: PublishedPhotoDetailDto = {
   hasAnimatedMedia: false,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/photo-m31/thumb.webp",
     mimeType: "image/webp",
     width: 800,
     height: 533,
@@ -42,7 +42,7 @@ const SAMPLE_DETAIL: PublishedPhotoDetailDto = {
   },
   webVariant: {
     kind: "web",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/web.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/photo-m31/web.webp",
     mimeType: "image/webp",
     width: 2400,
     height: 1600,
@@ -51,7 +51,7 @@ const SAMPLE_DETAIL: PublishedPhotoDetailDto = {
   variants: [
     {
       kind: "web",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/web.webp",
+      url: "https://cdn-dev.estelaris.space/public/photos/photo-m31/web.webp",
       mimeType: "image/webp",
       width: 2400,
       height: 1600,
@@ -59,7 +59,7 @@ const SAMPLE_DETAIL: PublishedPhotoDetailDto = {
     },
     {
       kind: "full",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/full.png",
+      url: "https://cdn-dev.estelaris.space/public/photos/photo-m31/full.png",
       mimeType: "image/png",
       width: 6248,
       height: 4176,
@@ -154,7 +154,7 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
   hasAnimatedMedia: true,
   thumbVariant: {
     kind: "thumb",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/thumb.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/thumb.webp",
     mimeType: "image/webp",
     width: 800,
     height: 1000,
@@ -162,7 +162,7 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
   },
   webVariant: {
     kind: "web",
-    url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/web.webp",
+    url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/web.webp",
     mimeType: "image/webp",
     width: 1600,
     height: 2000,
@@ -171,7 +171,7 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
   variants: [
     {
       kind: "web",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/web.webp",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/web.webp",
       mimeType: "image/webp",
       width: 1600,
       height: 2000,
@@ -179,7 +179,7 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
     },
     {
       kind: "full",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/full.jpg",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/full.jpg",
       mimeType: "image/jpeg",
       width: 1600,
       height: 2000,
@@ -192,9 +192,9 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
       kind: "process",
       title: "Flujo de procesado",
       caption: "Del RAW lineal al apilado y revelado final.",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso.gif",
       thumbUrl:
-        "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso-thumb.png",
+        "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso-thumb.png",
       mimeType: "image/gif",
       width: 800,
       height: 1000,
@@ -207,7 +207,7 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
       kind: "annotated",
       title: "Estrellas etiquetadas",
       caption: "Trapecio de Orión, M43 y estrellas principales del campo.",
-      url: "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-estrellas.png",
+      url: "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-estrellas.png",
       thumbUrl: null,
       mimeType: "image/png",
       width: 800,
@@ -414,7 +414,7 @@ describe("Detail Viewer (ViewerProvider, ViewerCanvas, ViewerHud)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
     expect(screen.getByRole("img", { name: /Estrellas etiquetadas/ })).toHaveAttribute(
       "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-estrellas.png",
+      "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-estrellas.png",
     );
     expect(screen.queryByText("Estrellas etiquetadas")).toBeNull();
     expect(
@@ -426,12 +426,12 @@ describe("Detail Viewer (ViewerProvider, ViewerCanvas, ViewerHud)", () => {
     expect(screen.getByRole("figure")).not.toContainElement(
       screen.getByRole("button", { name: "Pausar GIF" }),
     );
-    const gif = "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif";
+    const gif = "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso.gif";
     expect(screen.getByRole("img", { name: /Flujo de procesado/ })).toHaveAttribute("src", gif);
     fireEvent.click(screen.getByRole("button", { name: "Pausar GIF" }));
     expect(screen.getByRole("img")).toHaveAttribute(
       "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso-thumb.png",
+      "https://cdn-dev.estelaris.space/public/photos/demo-m42/media/orion-proceso-thumb.png",
     );
     fireEvent.click(screen.getByRole("button", { name: "Reproducir GIF" }));
     expect(screen.getByRole("img")).toHaveAttribute("src", gif);
