@@ -7,6 +7,16 @@ export type PhotoStatus = (typeof PHOTO_STATUSES)[number];
 export const PHOTO_VARIANT_KINDS = ["thumb", "web", "full", "solve"] as const;
 export type PhotoVariantKind = (typeof PHOTO_VARIANT_KINDS)[number];
 
+export const PHOTO_MEDIA_KINDS = [
+  "process",
+  "annotated",
+  "detail",
+  "channel",
+  "comparison",
+  "other",
+] as const;
+export type PhotoMediaKind = (typeof PHOTO_MEDIA_KINDS)[number];
+
 export const PLATE_SOLVE_JOB_STATUSES = [
   "queued",
   "submitting",
@@ -92,6 +102,28 @@ export const photoVariants = sqliteTable(
     createdAt: text("created_at").notNull().default(utcNowDefault),
   },
   (table) => [uniqueIndex("uq_photo_variants_photo_kind").on(table.photoId, table.kind)],
+);
+
+export const photoMedia = sqliteTable(
+  "photo_media",
+  {
+    id: text("id").primaryKey(),
+    photoId: text("photo_id")
+      .notNull()
+      .references(() => photos.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: PHOTO_MEDIA_KINDS }).notNull(),
+    title: text("title"),
+    caption: text("caption"),
+    r2Key: text("r2_key").notNull().unique(),
+    thumbR2Key: text("thumb_r2_key"),
+    mimeType: text("mime_type").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    sizeBytes: integer("size_bytes").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: text("created_at").notNull().default(utcNowDefault),
+  },
+  (table) => [index("idx_photo_media_photo_order").on(table.photoId, table.sortOrder)],
 );
 
 export const plateSolveJobs = sqliteTable(
@@ -187,6 +219,7 @@ export const photosRelations = relations(photos, ({ one, many }) => ({
     references: [equipmentProfiles.id],
   }),
   variants: many(photoVariants),
+  media: many(photoMedia),
   plateSolveJobs: many(plateSolveJobs),
   detectedObjects: many(detectedObjects),
 }));
@@ -194,6 +227,13 @@ export const photosRelations = relations(photos, ({ one, many }) => ({
 export const photoVariantsRelations = relations(photoVariants, ({ one }) => ({
   photo: one(photos, {
     fields: [photoVariants.photoId],
+    references: [photos.id],
+  }),
+}));
+
+export const photoMediaRelations = relations(photoMedia, ({ one }) => ({
+  photo: one(photos, {
+    fields: [photoMedia.photoId],
     references: [photos.id],
   }),
 }));
@@ -228,6 +268,9 @@ export type NewPhoto = typeof photos.$inferInsert;
 
 export type PhotoVariant = typeof photoVariants.$inferSelect;
 export type NewPhotoVariant = typeof photoVariants.$inferInsert;
+
+export type PhotoMedia = typeof photoMedia.$inferSelect;
+export type NewPhotoMedia = typeof photoMedia.$inferInsert;
 
 export type PlateSolveJob = typeof plateSolveJobs.$inferSelect;
 export type NewPlateSolveJob = typeof plateSolveJobs.$inferInsert;

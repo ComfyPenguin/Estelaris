@@ -69,6 +69,9 @@ export interface GalaxyProps extends HTMLAttributes<HTMLDivElement> {
   dpr?: number;
   panOffset?: number;
   panVelocity?: number;
+  warpIntensity?: number;
+  warpPulseNonce?: number;
+  warpPulseStrength?: number;
 }
 
 type RGB = [number, number, number];
@@ -103,6 +106,10 @@ type Settings = {
   dpr?: number;
   panOffset: number;
   panVelocity: number;
+  warpIntensity: number;
+  warpPulseNonce: number;
+  warpPulseStrength: number;
+  hasWarpPulse: boolean;
 };
 
 type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> };
@@ -412,6 +419,9 @@ const Galaxy = ({
   dpr,
   panOffset = 0,
   panVelocity = 0,
+  warpIntensity = 0,
+  warpPulseNonce,
+  warpPulseStrength = 0.45,
   className = "",
   style,
   ...rest
@@ -450,6 +460,11 @@ const Galaxy = ({
     dpr,
     panOffset: Number.isFinite(panOffset) ? panOffset : 0,
     panVelocity: clamp(Number.isFinite(panVelocity) ? panVelocity : 0, -1.5, 1.5),
+    warpIntensity: clamp(Number.isFinite(warpIntensity) ? warpIntensity : 0, 0, 1.4),
+    warpPulseNonce:
+      typeof warpPulseNonce === "number" && Number.isFinite(warpPulseNonce) ? warpPulseNonce : 0,
+    warpPulseStrength: clamp(Number.isFinite(warpPulseStrength) ? warpPulseStrength : 0.45, 0, 1.4),
+    hasWarpPulse: warpPulseNonce !== undefined,
   };
   const settingsRef = useRef(settings);
 
@@ -554,7 +569,9 @@ const Galaxy = ({
       const repel =
         s.autoCenterRepulsion > 0 ||
         (s.mouseRepulsion && s.repulsionStrength > 0 && state.active > 0);
-      const warp = state.boost > 0;
+      const effectiveWarp =
+        reduce || s.disableAnimation ? 0 : Math.max(state.boost, s.warpIntensity);
+      const warp = effectiveWarp > 0.001;
       const base = variant(palette, false, false, true);
       if (!base) return;
       const program = (repel || warp ? variant(palette, repel, warp, false) : null) ?? base;
@@ -572,10 +589,10 @@ const Galaxy = ({
       gl.uniform1f(u.uHueShift ?? null, s.hueShift);
       gl.uniform1f(u.uSpeed ?? null, s.speed);
       gl.uniform2f(u.uMouse ?? null, state.mx, state.my);
-      const stretch = 1 + state.boost * 5;
+      const stretch = 1 + effectiveWarp * 4.5;
       gl.uniform1f(
         u.uStarGlow ?? null,
-        (0.05 * s.glowIntensity * s.starSize) / Math.pow(stretch, 0.6),
+        (0.05 * s.glowIntensity * s.starSize) / Math.pow(stretch, 0.55),
       );
       gl.uniform1f(u.uFlareGain ?? null, s.glowIntensity * s.flareIntensity);
       gl.uniform1f(u.uSquash ?? null, 1 - 1 / (stretch * stretch));
@@ -589,7 +606,7 @@ const Galaxy = ({
       gl.uniform1i(u.uLayers ?? null, s.layers);
       gl.uniform3fv(u.uColors ?? null, colors);
       gl.uniform1i(u.uColorCount ?? null, s.palette.length);
-      gl.uniform1f(u.uWarp ?? null, state.boost);
+      gl.uniform1f(u.uWarp ?? null, effectiveWarp);
       const fade = Math.min(1, reveal / 0.35);
       gl.uniform1f(u.uReveal ?? null, fade * fade * (3 - 2 * fade));
       gl.uniform1f(u.uMode ?? null, mode);
@@ -613,6 +630,7 @@ const Galaxy = ({
         !s.starSpeed &&
         !s.rotationSpeed &&
         !s.panVelocity &&
+        !s.warpIntensity &&
         !state.boost;
       if (twinkleOnly && s === drawnSettings && last && now - last < 1000 / 24 - 0.5) {
         raf = requestAnimationFrame(frame);
@@ -622,6 +640,9 @@ const Galaxy = ({
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;
       const motion = s.disableAnimation || reduce ? 0 : 1;
+      if (motion === 0) {
+        state.boost = 0;
+      }
       if (s.intro && !reduce && state.reveal < 1) {
         state.reveal = Math.min(1, state.reveal + dt / INTRO_SECONDS);
         state.boost = Math.max(state.boost, Math.pow(1 - state.reveal, 2) * 1.4);
@@ -629,11 +650,13 @@ const Galaxy = ({
         state.reveal = 1;
       }
       const flight = (s.starSpeed / 10) * (s.reverse ? -1 : 1);
+      const effectiveWarp = motion > 0 ? Math.max(state.boost, s.warpIntensity) : 0;
+      const warpDrift = effectiveWarp * 0.14 * (s.reverse ? -1 : 1);
       state.time += dt * motion;
       state.gloss += dt * flight * motion;
-      state.depth += dt * flight * s.speed * motion * (1 + state.boost * 14);
+      state.depth += dt * motion * (flight * s.speed * (1 + effectiveWarp * 14) + warpDrift);
       state.angle += dt * s.rotationSpeed * motion;
-      state.boost *= Math.exp(-dt * 1.3);
+      state.boost *= Math.exp(-dt * 1.8);
       if (state.boost < 0.001) state.boost = 0;
 
       const follow = 1 - Math.exp(-dt / 0.325);
@@ -647,7 +670,7 @@ const Galaxy = ({
       if (Math.abs(target - state.active) < 0.001) state.active = target;
 
       render();
-      const busy = motion > 0 || state.boost > 0 || state.active !== target || state.reveal < 1;
+      const busy = motion > 0 || effectiveWarp > 0 || state.active !== target || state.reveal < 1;
       if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
     };
@@ -734,13 +757,22 @@ const Galaxy = ({
     const repelling =
       initial.autoCenterRepulsion > 0 || (initial.mouseInteraction && initial.mouseRepulsion);
     const tinted = initial.palette.length > 0;
-    if (initial.clickWarp || initial.intro) entry(tinted, false, true);
+    const usesWarp =
+      initial.clickWarp || initial.intro || initial.warpIntensity > 0 || initial.hasWarpPulse;
+    if (usesWarp) entry(tinted, false, true);
     if (repelling) entry(tinted, true, false);
-    if (repelling && initial.clickWarp) entry(tinted, true, true);
+    if (repelling && usesWarp) entry(tinted, true, true);
 
     let lastDpr = settingsRef.current.dpr;
+    let lastPulseNonce = settingsRef.current.warpPulseNonce;
     wakeRef.current = () => {
       const s = settingsRef.current;
+      if (s.warpPulseNonce !== lastPulseNonce) {
+        lastPulseNonce = s.warpPulseNonce;
+        if (!reduce && !s.disableAnimation && s.warpPulseStrength > 0) {
+          state.boost = Math.min(1.4, Math.max(state.boost, s.warpPulseStrength));
+        }
+      }
       if (s.dpr !== lastDpr) {
         lastDpr = s.dpr;
         resize();

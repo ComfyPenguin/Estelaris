@@ -102,11 +102,24 @@ describe("CDN keys and URL utilities", () => {
       expect(
         buildPublicCdnUrl("https://cdn.polaris.andypr.dev/", "public/photos/photo-1/full.jpg"),
       ).toBe("https://cdn.polaris.andypr.dev/public/photos/photo-1/full.jpg");
+
+      expect(
+        buildPublicCdnUrl(
+          "https://cdn.polaris.andypr.dev/",
+          "public/photos/photo-1/media/orion-proceso.gif",
+        ),
+      ).toBe("https://cdn.polaris.andypr.dev/public/photos/photo-1/media/orion-proceso.gif");
     });
 
     it("rejects private staging keys, r2.dev hosts, and non-https schemes", () => {
       expect(() =>
         buildPublicCdnUrl("https://cdn-dev.polaris.andypr.dev", "private/staging/photo-1/web.webp"),
+      ).toThrow();
+      expect(() =>
+        buildPublicCdnUrl(
+          "https://cdn-dev.polaris.andypr.dev",
+          "private/staging/photo-1/media/orion-proceso.gif",
+        ),
       ).toThrow();
       expect(() =>
         buildPublicCdnUrl("https://pub-12345.r2.dev", "public/photos/photo-1/web.webp"),

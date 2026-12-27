@@ -47,3 +47,26 @@ export function computePanEnvelope(rawProgress: number, reducedMotion = false): 
     panSpeed,
   };
 }
+
+export interface WarpTelemetryInput {
+  readonly introProgress: number;
+  readonly scrollProgress: number;
+  readonly isIntroActive: boolean;
+  readonly isTraveling: boolean;
+  readonly reducedMotion: boolean;
+}
+
+const CRUISE_WARP_PEAK = 0.34;
+
+/**
+ * Computes radial star-warp intensity `[0, 0.34]` during Saturn <-> Gargantua cruise,
+ * returning `0` during the Earth-to-Saturn intro, while settled, or when reduced motion is enabled.
+ */
+export function computeWarpIntensity(input: WarpTelemetryInput): number {
+  if (input.reducedMotion || !input.isTraveling || input.isIntroActive) {
+    return 0;
+  }
+
+  const { panSpeed } = computePanEnvelope(input.scrollProgress, false);
+  return panSpeed * panSpeed * CRUISE_WARP_PEAK;
+}

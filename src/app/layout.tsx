@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Cinzel, JetBrains_Mono, Manrope } from "next/font/google";
 import { normalizeCdnBaseUrl } from "@/lib/cdn";
 import "./globals.css";
@@ -41,6 +41,10 @@ function resolveCdnOrigin(): string {
     return "https://cdn.polaris.andypr.dev";
   }
 }
+
+export const viewport: Viewport = {
+  themeColor: "#101114",
+};
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),

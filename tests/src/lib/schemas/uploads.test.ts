@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_MIME_BY_VARIANT,
+  COMPANION_MEDIA_MIME_TYPES,
+  MAX_COMPANION_MEDIA_SIZE_BYTES,
   MAX_SIZE_BYTES_BY_VARIANT,
   PRESIGN_DEFAULT_TTL_SECONDS,
   PRESIGN_MAX_TTL_SECONDS,
   PRESIGN_MIN_TTL_SECONDS,
   R2_PRIVATE_STAGING_PREFIX,
   R2_PUBLIC_PHOTOS_PREFIX,
+  mediaIdSchema,
   photoIdSchema,
   presignBatchUploadRequestSchema,
   presignUploadRequestSchema,
   privateStagingKeySchema,
+  privateStagingMediaKeySchema,
   publicPhotoKeySchema,
+  publicPhotoMediaKeySchema,
 } from "@/lib/schemas/uploads";
 
 const MIB = 1024 * 1024;
@@ -287,6 +292,86 @@ describe("uploads schemas and R2 constraints", () => {
         false,
       );
       expect(publicPhotoKeySchema.safeParse("arbitrary/photo-1/web.webp").success).toBe(false);
+    });
+
+    it("validates companion media constants, media IDs, and 5-segment public/staging media keys", () => {
+      expect(COMPANION_MEDIA_MIME_TYPES).toEqual([
+        "image/gif",
+        "image/webp",
+        "image/jpeg",
+        "image/png",
+        "image/avif",
+        "video/webm",
+        "video/mp4",
+      ]);
+      for (const ext of ["avif", "webm", "mp4", "webp"]) {
+        expect(
+          publicPhotoMediaKeySchema.safeParse(`public/photos/photo-1/media/process.${ext}`).success,
+        ).toBe(true);
+        expect(
+          privateStagingMediaKeySchema.safeParse(`private/staging/photo-1/media/process.${ext}`)
+            .success,
+        ).toBe(true);
+      }
+      expect(MAX_COMPANION_MEDIA_SIZE_BYTES).toBe(25 * MIB);
+
+      expect(mediaIdSchema.safeParse("media-orion-gif").success).toBe(true);
+      expect(mediaIdSchema.safeParse("").success).toBe(false);
+      expect(mediaIdSchema.safeParse("../bad").success).toBe(false);
+
+      expect(
+        privateStagingMediaKeySchema.safeParse("private/staging/demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(true);
+      expect(
+        privateStagingMediaKeySchema.safeParse("private/staging/demo-m42/media/orion_1.webp")
+          .success,
+      ).toBe(true);
+      expect(
+        privateStagingMediaKeySchema.safeParse("public/photos/demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(false);
+      expect(
+        privateStagingMediaKeySchema.safeParse("private/staging/demo-m42/media/bad.svg").success,
+      ).toBe(false);
+
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(true);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/media/orion-estrellas.png")
+          .success,
+      ).toBe(true);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/media/frame_01.jpg").success,
+      ).toBe(true);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/media/frame_01.webp").success,
+      ).toBe(true);
+
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/media/overlay.svg").success,
+      ).toBe(false);
+      expect(publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/solve.jpg").success).toBe(
+        false,
+      );
+      expect(
+        publicPhotoMediaKeySchema.safeParse("private/staging/demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(false);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("/public/photos/demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(false);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/../demo-m42/media/orion-proceso.gif")
+          .success,
+      ).toBe(false);
+      expect(
+        publicPhotoMediaKeySchema.safeParse("public/photos/demo-m42/other/orion-proceso.gif")
+          .success,
+      ).toBe(false);
     });
   });
 });

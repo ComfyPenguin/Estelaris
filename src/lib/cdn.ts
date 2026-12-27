@@ -8,6 +8,7 @@ import {
   photoIdSchema,
   privateStagingKeySchema,
   publicPhotoKeySchema,
+  publicPhotoMediaKeySchema,
 } from "./schemas/uploads";
 
 const FULL_EXTENSION_BY_MIME: Readonly<Record<AllowedUploadMimeType, string>> = {
@@ -144,16 +145,24 @@ export function derivePublicKeyFromStagingKey(stagingKey: string): string {
 }
 
 /**
- * Constructs an HTTPS CDN URL for a validated `public/photos/...` object key.
+ * Constructs an HTTPS CDN URL for a validated `public/photos/...` object or companion media key.
  */
 export function buildPublicCdnUrl(baseUrl: string, publicKey: string): string {
   const normalizedBase = normalizeCdnBaseUrl(baseUrl);
   const parsedKey = publicPhotoKeySchema.safeParse(publicKey);
-  if (!parsedKey.success) {
-    throw new Error(parsedKey.error.issues[0]?.message ?? "Public CDN URLs require public/photos/");
+  const parsedMediaKey = parsedKey.success ? null : publicPhotoMediaKeySchema.safeParse(publicKey);
+  const validatedKey = parsedKey.success
+    ? parsedKey.data
+    : parsedMediaKey?.success
+      ? parsedMediaKey.data
+      : null;
+  if (!validatedKey) {
+    throw new Error(
+      parsedKey.error?.issues[0]?.message ?? "Public CDN URLs require public/photos/",
+    );
   }
 
-  return `${normalizedBase.origin}/${parsedKey.data}`;
+  return `${normalizedBase.origin}/${validatedKey}`;
 }
 
 /**

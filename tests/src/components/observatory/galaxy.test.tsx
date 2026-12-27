@@ -37,12 +37,25 @@ function observeSky() {
     },
   );
   const drawArrays = vi.fn();
+  const uWarpCalls: number[] = [];
+  const trackedUniforms = ["uWarp", "uSquash"];
   const gl = new Proxy(
     {
       drawArrays,
       getExtension: () => null,
       LINK_STATUS: 1,
-      getProgramParameter: (_program: WebGLProgram, key: number) => key === 1,
+      ACTIVE_UNIFORMS: 2,
+      getProgramParameter: (_program: WebGLProgram, key: number) =>
+        key === 1 ? true : key === 2 ? trackedUniforms.length : false,
+      getActiveUniform: (_program: WebGLProgram, index: number) => ({
+        name: trackedUniforms[index] ?? "",
+      }),
+      getUniformLocation: (_program: WebGLProgram, name: string) => name,
+      uniform1f: (location: WebGLUniformLocation | null, value: number) => {
+        if ((location as unknown as string) === "uWarp") {
+          uWarpCalls.push(value);
+        }
+      },
     },
     {
       get: (target, key) => Reflect.get(target, key) ?? (() => ({})),
@@ -53,6 +66,7 @@ function observeSky() {
   );
   return {
     drawArrays,
+    uWarpCalls,
     resize: () => resize(),
     intersect: (visible: boolean) => intersect(visible),
   };
@@ -144,4 +158,75 @@ it("reacts to runtime prefers-reduced-motion changes and unsubscribes on unmount
 
   unmount();
   expect(listeners.size).toBe(0);
+});
+
+it("responds immediately to controlled warpIntensity and disables warp when reduced motion or disableAnimation is active", () => {
+  let matches = false;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  vi.stubGlobal("matchMedia", () => ({
+    get matches() {
+      return matches;
+    },
+    media: "(prefers-reduced-motion: reduce)",
+    onchange: null,
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+      listeners.delete(listener);
+    },
+    dispatchEvent: () => true,
+  }));
+
+  const { drawArrays, uWarpCalls } = observeSky();
+  const sky = {
+    starSpeed: 0,
+    rotationSpeed: 0,
+    intro: false,
+    mouseInteraction: false,
+    clickWarp: false,
+  };
+  const { rerender } = render(<Galaxy {...sky} warpIntensity={0.65} />);
+
+  for (let i = 0; i < 3; i++) vi.advanceTimersToNextFrame();
+  expect(drawArrays).toHaveBeenCalledTimes(3);
+  expect(uWarpCalls.length).toBeGreaterThanOrEqual(3);
+  expect(uWarpCalls.every((v) => Math.abs(v - 0.65) < 0.001)).toBe(true);
+
+  uWarpCalls.length = 0;
+  rerender(<Galaxy {...sky} warpIntensity={0.65} disableAnimation />);
+  vi.advanceTimersToNextFrame();
+  expect(uWarpCalls[uWarpCalls.length - 1]).toBe(0);
+
+  uWarpCalls.length = 0;
+  rerender(<Galaxy {...sky} warpIntensity={0.65} />);
+  matches = true;
+  for (const listener of listeners) {
+    listener({ matches: true } as MediaQueryListEvent);
+  }
+  vi.advanceTimersToNextFrame();
+  expect(uWarpCalls[uWarpCalls.length - 1]).toBe(0);
+});
+
+it("injects a decaying radial warp pulse when warpPulseNonce increments", () => {
+  const { uWarpCalls } = observeSky();
+  const sky = {
+    starSpeed: 0,
+    rotationSpeed: 0,
+    intro: false,
+    mouseInteraction: false,
+    clickWarp: false,
+  };
+  const { rerender } = render(<Galaxy {...sky} warpPulseNonce={0} warpPulseStrength={0.45} />);
+
+  vi.advanceTimersToNextFrame();
+  expect(uWarpCalls[uWarpCalls.length - 1] ?? 0).toBe(0);
+
+  uWarpCalls.length = 0;
+  rerender(<Galaxy {...sky} warpPulseNonce={1} warpPulseStrength={0.45} />);
+  for (let i = 0; i < 6; i++) vi.advanceTimersToNextFrame();
+
+  expect(uWarpCalls.length).toBe(6);
+  expect(uWarpCalls[0]).toBeGreaterThan(0.3);
+  expect(uWarpCalls[5]).toBeLessThan(uWarpCalls[0]!);
 });

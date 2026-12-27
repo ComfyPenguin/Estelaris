@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createPhotoInputSchema,
   decDegSchema,
+  photoMediaInputSchema,
   photoVariantInputSchema,
   r2KeySchema,
   raDegSchema,
@@ -84,5 +85,52 @@ describe("database input validators", () => {
         sizeBytes: 102400,
       }).success,
     ).toBe(false);
+
+    expect(
+      photoMediaInputSchema.safeParse({
+        id: "media-1",
+        photoId: "photo-1",
+        kind: "process",
+        title: "Proceso de apilado",
+        caption: "Del RAW lineal al resultado final",
+        r2Key: "public/photos/photo-1/media/orion-proceso.gif",
+        thumbR2Key: "public/photos/photo-1/media/orion-proceso-thumb.png",
+        mimeType: "image/gif",
+        width: 800,
+        height: 1000,
+        sizeBytes: 2048000,
+        sortOrder: 0,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      photoMediaInputSchema.safeParse({
+        id: "media-bad",
+        photoId: "photo-1",
+        kind: "invalid-kind",
+        r2Key: "public/photos/photo-1/media/vector.svg",
+        mimeType: "image/svg+xml",
+        sizeBytes: 1024,
+      }).success,
+    ).toBe(false);
+  });
+  it("validates process formats and keeps video files out of still-only fields", () => {
+    const media = { id: "p", photoId: "p", kind: "process", sizeBytes: 500 };
+    const webm = { ...media, r2Key: "public/photos/p/media/process.webm", mimeType: "video/webm" };
+    expect(photoMediaInputSchema.safeParse(webm).success).toBe(true);
+    expect(photoMediaInputSchema.safeParse({ ...webm, kind: "annotated" }).success).toBe(false);
+    expect(photoMediaInputSchema.safeParse({ ...webm, mimeType: "video/mp4" }).success).toBe(false);
+    expect(photoMediaInputSchema.safeParse({ ...webm, thumbR2Key: webm.r2Key }).success).toBe(
+      false,
+    );
+    for (const mimeType of ["video/mp4", "image/webp", "image/avif"]) {
+      expect(
+        photoMediaInputSchema.safeParse({
+          ...media,
+          mimeType,
+          r2Key: `private/staging/p/media/process.${mimeType.split("/")[1]}`,
+        }).success,
+      ).toBe(true);
+    }
   });
 });

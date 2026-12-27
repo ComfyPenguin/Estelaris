@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  EARTH_BASE_EULER,
+  EARTH_NORTH_POLE_WORLD,
+  EARTH_REVEAL_END,
+  EARTH_SUMMER_DECLINATION_DEG,
+  EARTH_SUMMER_SUN_DIRECTION,
+  EARTH_Y_ROTATION,
   computeAmbientMotionDelta,
+  computeIntroCameraZ,
   computeIntroJourneyState,
   computeSaturnArrivalPosition,
   computeSolarAppearance,
@@ -51,6 +58,45 @@ describe("WebGL 3D procedural scenes", () => {
     expect(reducedSaturnFade.earthAlpha).toBe(0);
     expect(reducedSaturnFade.saturnAlpha).toBeGreaterThan(0);
     expect(reducedSaturnFade.saturnAlpha).toBeLessThan(1);
+  });
+
+  it("departs Earth immediately without an initial dwell or mid-pullback stall across desktop and mobile", () => {
+    for (const aspect of [16 / 9, 390 / 844]) {
+      const layout = computeResponsiveStageLayout(aspect);
+      const distanceAt = (t: number) => {
+        const journey = computeIntroJourneyState(t, false);
+        const camZ = computeIntroCameraZ(layout, t, journey, false);
+        return camZ - (layout.earthPos[2] + journey.earthZOffset);
+      };
+
+      const startJourney = computeIntroJourneyState(0.02, false);
+      expect(startJourney.earthRevealFactor).toBeGreaterThan(0);
+      expect(startJourney.earthZOffset).toBeLessThan(0);
+      expect(distanceAt(0.02)).toBeGreaterThan(distanceAt(0));
+
+      let prevSpeed = -1;
+      for (let i = 1; i <= 27; i++) {
+        const t = i * 0.02;
+        const speed = (distanceAt(t) - distanceAt(t - 0.02)) / 0.02;
+        expect(speed).toBeGreaterThan(prevSpeed);
+        prevSpeed = speed;
+      }
+
+      const camZAt = (t: number) =>
+        computeIntroCameraZ(layout, t, computeIntroJourneyState(t, false), false);
+      expect(
+        Math.abs(camZAt(EARTH_REVEAL_END - 0.0001) - camZAt(EARTH_REVEAL_END + 0.0001)),
+      ).toBeLessThan(0.01);
+      expect(camZAt(0)).toBe(layout.earthStartDist);
+      expect(camZAt(1)).toBe(layout.saturnDist);
+
+      expect(computeIntroCameraZ(layout, 0.25, computeIntroJourneyState(0.25, true), true)).toBe(
+        layout.earthStartDist,
+      );
+      expect(computeIntroCameraZ(layout, 0.75, computeIntroJourneyState(0.75, true), true)).toBe(
+        layout.saturnDist,
+      );
+    }
   });
 
   it("settles the solar glare and dims the disc continuously before reaching Saturn", () => {
@@ -134,6 +180,56 @@ describe("WebGL 3D procedural scenes", () => {
       expect(nearSurfaceDepth(0, -0.9 * halfHeight)).not.toBeNull();
       expect(nearSurfaceDepth(0.7 * halfHeight * aspect, -0.2 * halfHeight)).not.toBeNull();
     }
+  });
+
+  it("keeps Earth prominently framed with a clearly visible night hemisphere across narrow and portrait viewports", () => {
+    const halfHeight = Math.tan(0.768 / 2);
+    for (const aspect of [360 / 800, 390 / 844, 495 / 929, 640 / 900, 768 / 1024, 0.92]) {
+      const layout = computeResponsiveStageLayout(aspect);
+      const depth = layout.earthStartDist;
+      const radius = 3.2 * layout.earthScale;
+      const [x, y] = layout.earthPos;
+
+      function nearSurfaceDepth(dx: number, dy: number) {
+        const rayLengthSq = dx * dx + dy * dy + 1;
+        const projection = x * dx + y * dy + depth;
+        const disc =
+          projection ** 2 - rayLengthSq * (x * x + y * y + depth * depth - radius * radius);
+        return disc < 0 ? null : (projection - Math.sqrt(disc)) / rayLengthSq;
+      }
+
+      const light = computeSunLightDirection(layout.sunPos, layout.earthPos, 1);
+      let surfaceSamples = 0;
+      let nightSamples = 0;
+      const totalSamples = 20 * 32;
+      for (let row = 0; row < 20; row++) {
+        for (let col = 0; col < 32; col++) {
+          const dx = ((2 * (col + 0.5)) / 32 - 1) * halfHeight * aspect;
+          const dy = (1 - (2 * (row + 0.5)) / 20) * halfHeight;
+          const z = nearSurfaceDepth(dx, dy);
+          if (z === null) continue;
+          surfaceSamples++;
+          if ((dx * z - x) * light[0] + (dy * z - y) * light[1] + (depth - z) * light[2] < 0)
+            nightSamples++;
+        }
+      }
+
+      expect(surfaceSamples / totalSamples).toBeGreaterThan(0.5);
+      expect(nightSamples / surfaceSamples).toBeGreaterThan(0.45);
+      expect(nightSamples / surfaceSamples).toBeLessThan(0.65);
+      expect(nightSamples / totalSamples).toBeGreaterThan(0.25);
+      expect(Math.abs(layout.earthPos[0])).toBeGreaterThan(0.5);
+      expect(depth / radius).toBeGreaterThan(1.5);
+      expect(nearSurfaceDepth(-0.8 * halfHeight * aspect, 0.4 * halfHeight)).toBeNull();
+      expect(nearSurfaceDepth(0, -0.9 * halfHeight)).not.toBeNull();
+      expect(nearSurfaceDepth(0.7 * halfHeight * aspect, -0.2 * halfHeight)).not.toBeNull();
+    }
+
+    const justBelow = computeResponsiveStageLayout(0.99);
+    const desktopEdge = computeResponsiveStageLayout(1.0);
+    expect(Math.abs(justBelow.earthStartDist - desktopEdge.earthStartDist)).toBeLessThan(0.1);
+    expect(Math.abs(justBelow.earthPos[0] - desktopEdge.earthPos[0])).toBeLessThan(0.1);
+    expect(Math.abs(justBelow.earthPos[1] - desktopEdge.earthPos[1])).toBeLessThan(0.1);
   });
 
   it("frames Saturn close to the right edge and keeps the Sun in the upper-left", () => {
@@ -378,6 +474,71 @@ describe("WebGL 3D procedural scenes", () => {
     expect(sunDir[0]).toBeLessThan(0);
     expect(sunDir[1]).toBeGreaterThan(0);
     expect(sunDir[2]).toBeGreaterThan(0);
+  });
+
+  it("keeps Earth solar illumination physically consistent with Northern Hemisphere summer regardless of viewport aspect ratio", () => {
+    expect(EARTH_SUMMER_DECLINATION_DEG).toBe(23.44);
+    expect(EARTH_BASE_EULER).toEqual([0.16, 0.45, 0.1]);
+    expect(EARTH_Y_ROTATION).toBeCloseTo(Math.PI + 2 * Math.asin(0.020334109663963318), 10);
+
+    const poleLen = Math.hypot(...EARTH_NORTH_POLE_WORLD);
+    const sunLen = Math.hypot(...EARTH_SUMMER_SUN_DIRECTION);
+    expect(poleLen).toBeCloseTo(1, 6);
+    expect(sunLen).toBeCloseTo(1, 6);
+
+    const aspects = [360 / 800, 390 / 844, 495 / 929, 768 / 1024, 1.0, 1.28, 16 / 9, 2.04];
+    const baseline = computeSunLightDirection(
+      computeResponsiveStageLayout(16 / 9).sunPos,
+      computeResponsiveStageLayout(16 / 9).earthPos,
+      1,
+    );
+
+    for (const aspect of aspects) {
+      const layout = computeResponsiveStageLayout(aspect);
+      const earthDir = computeSunLightDirection(layout.sunPos, layout.earthPos, 1);
+      expect(Math.hypot(...earthDir)).toBeCloseTo(1, 6);
+
+      const dotNorth =
+        earthDir[0] * EARTH_NORTH_POLE_WORLD[0] +
+        earthDir[1] * EARTH_NORTH_POLE_WORLD[1] +
+        earthDir[2] * EARTH_NORTH_POLE_WORLD[2];
+      const declinationDeg = (Math.asin(Math.max(-1, Math.min(1, dotNorth))) * 180) / Math.PI;
+      expect(Math.abs(declinationDeg)).toBeLessThanOrEqual(23.4401);
+      expect(declinationDeg).toBeCloseTo(23.44, 2);
+
+      const distFromBaseline = Math.hypot(
+        earthDir[0] - baseline[0],
+        earthDir[1] - baseline[1],
+        earthDir[2] - baseline[2],
+      );
+      expect(distFromBaseline).toBeLessThan(1e-6);
+    }
+
+    const desktopLayout = computeResponsiveStageLayout(16 / 9);
+    const saturnDir = computeSunLightDirection(desktopLayout.sunPos, desktopLayout.saturnPos, 0, 1);
+    const blended = computeSunLightDirection(
+      desktopLayout.sunPos,
+      desktopLayout.saturnPos,
+      0.5,
+      0.5,
+    );
+    expect(Math.hypot(...blended)).toBeCloseTo(1, 6);
+    const dotEarth =
+      blended[0] * EARTH_SUMMER_SUN_DIRECTION[0] +
+      blended[1] * EARTH_SUMMER_SUN_DIRECTION[1] +
+      blended[2] * EARTH_SUMMER_SUN_DIRECTION[2];
+    const dotSaturn =
+      blended[0] * saturnDir[0] + blended[1] * saturnDir[1] + blended[2] * saturnDir[2];
+    expect(dotEarth).toBeGreaterThan(
+      saturnDir[0] * EARTH_SUMMER_SUN_DIRECTION[0] +
+        saturnDir[1] * EARTH_SUMMER_SUN_DIRECTION[1] +
+        saturnDir[2] * EARTH_SUMMER_SUN_DIRECTION[2],
+    );
+    expect(dotSaturn).toBeGreaterThan(
+      saturnDir[0] * EARTH_SUMMER_SUN_DIRECTION[0] +
+        saturnDir[1] * EARTH_SUMMER_SUN_DIRECTION[1] +
+        saturnDir[2] * EARTH_SUMMER_SUN_DIRECTION[2],
+    );
   });
 
   it("lights Saturn along the full planet-to-Sun vector on desktop and mobile", () => {

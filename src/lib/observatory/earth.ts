@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { type LoadedSceneEntry, SUN_DIRECTION, polishLoadedModel } from "./three-stage";
-import { type SceneQuality } from "./webgl-scenes";
+import { EARTH_Y_ROTATION, type SceneQuality } from "./webgl-scenes";
 
 // Equirectangular maps adapted from ADITYA 3D (CC BY 4.0) and NASA Black Marble 2016.
 export function getEarthTextureUrls(quality: SceneQuality) {
@@ -23,8 +23,7 @@ const ATMOS_OUTER_RADIUS = 3.415;
 const MOON_RADIUS = 0.8386;
 const MOON_DISTANCE = -15.3871;
 
-// Preserve exact Iberian/Mediterranean framing and Moon phase from the source hierarchy.
-const EARTH_Y_ROTATION = Math.PI + 2 * Math.asin(0.020334109663963318);
+// Preserve exact Iberian/Mediterranean cloud and Moon phase alignment from the source hierarchy.
 const CLOUDS_Y_ROTATION = Math.PI + 2 * Math.asin(0.023478098213672638);
 const MOON_Y_ROTATION = -Math.PI / 2 + 2 * (Math.asin(0.7093247567186313) - Math.PI / 4);
 

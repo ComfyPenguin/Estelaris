@@ -4,6 +4,7 @@ import {
   PAN_RAMP_PROGRESS,
   STARFIELD_PAN_SPAN,
   computePanEnvelope,
+  computeWarpIntensity,
 } from "@/lib/observatory/pan-curve";
 
 describe("Observatory interstellar whip-pan curve", () => {
@@ -60,5 +61,85 @@ describe("Observatory interstellar whip-pan curve", () => {
     for (const t of [0, 0.37, 0.5, 0.63, 1]) {
       expect(computePanEnvelope(t, true)).toEqual({ panProgress: 0, panSpeed: 0 });
     }
+  });
+
+  it("keeps radial warp off during Earth-to-Saturn intro and active during Saturn-to-Gargantua cruise while honoring reduced motion", () => {
+    expect(
+      computeWarpIntensity({
+        introProgress: 0.55,
+        scrollProgress: 0,
+        isIntroActive: true,
+        isTraveling: true,
+        reducedMotion: true,
+      }),
+    ).toBe(0);
+
+    expect(
+      computeWarpIntensity({
+        introProgress: 0.55,
+        scrollProgress: 0,
+        isIntroActive: true,
+        isTraveling: false,
+        reducedMotion: false,
+      }),
+    ).toBe(0);
+
+    for (const introProgress of [0, 0.22, 0.4, 0.55, 0.7, 0.88, 1]) {
+      expect(
+        computeWarpIntensity({
+          introProgress,
+          scrollProgress: 0,
+          isIntroActive: true,
+          isTraveling: true,
+          reducedMotion: false,
+        }),
+      ).toBe(0);
+    }
+
+    expect(
+      computeWarpIntensity({
+        introProgress: 1,
+        scrollProgress: 0,
+        isIntroActive: false,
+        isTraveling: true,
+        reducedMotion: false,
+      }),
+    ).toBe(0);
+    expect(
+      computeWarpIntensity({
+        introProgress: 1,
+        scrollProgress: 1,
+        isIntroActive: false,
+        isTraveling: true,
+        reducedMotion: false,
+      }),
+    ).toBe(0);
+
+    const deepSkyPlateau = computeWarpIntensity({
+      introProgress: 1,
+      scrollProgress: 0.5,
+      isIntroActive: false,
+      isTraveling: true,
+      reducedMotion: false,
+    });
+    expect(deepSkyPlateau).toBeCloseTo(0.34, 5);
+    expect(
+      computeWarpIntensity({
+        introProgress: 1,
+        scrollProgress: 0.37,
+        isIntroActive: false,
+        isTraveling: true,
+        reducedMotion: false,
+      }),
+    ).toBeCloseTo(0.34, 5);
+    expect(
+      computeWarpIntensity({
+        introProgress: 1,
+        scrollProgress: 0.63,
+        isIntroActive: false,
+        isTraveling: true,
+        reducedMotion: false,
+      }),
+    ).toBeCloseTo(0.34, 5);
   });
 });
