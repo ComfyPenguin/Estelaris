@@ -162,7 +162,7 @@ En **My Profile / Account** → **API Tokens** → **Create Custom Token**:
 
 ### Configuración en local y en Cloudflare Workers
 
-- **En local**: copia `.env.example` a `.dev.vars` (ignorado por Git) y rellena los valores apuntando **exclusivamente** a `estelaris-dev` y `https://cdn-dev.estelaris.space`.
+- **En local**: copia `.env.example` a `.dev.vars` (ignorado por Git) y rellena los valores apuntando **exclusivamente** a `estelaris-dev` y `https://cdn-dev.estelaris.space`. Si gestionas los secretos con **Infisical**, puedes ejecutar `infisical init` (`.infisical.*` está ignorado en `.gitignore`) y refrescar `.dev.vars` sin exponer valores por consola mediante `pnpm run env:pull`.
 - **En Cloudflare Workers**: carga los secretos por entorno mediante `wrangler secret put`:
 
 ```bash
