@@ -2,8 +2,8 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { Aperture, Camera, Compass, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDown, ArrowUpRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useViewer } from "@/components/viewer/viewer-provider";
 import {
   formatDeclination,
@@ -33,23 +33,56 @@ function formatLongDateEs(isoString: string | null): string | null {
 function TelemetryRow({ label, value }: { readonly label: string; readonly value: string | null }) {
   if (!value) return null;
   return (
-    <div className="border-border/50 flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-foreground type-telemetry text-right text-xs font-medium">{value}</dd>
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <dt className="text-muted-foreground max-w-[52%] shrink-0 text-[13px]">{label}</dt>
+      <dd className="text-foreground type-telemetry min-w-0 text-right text-xs leading-relaxed wrap-anywhere">
+        {value}
+      </dd>
     </div>
   );
 }
 
+function TechnicalSection({
+  title,
+  children,
+  open,
+  onOpen,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly open: boolean;
+  readonly onOpen: () => void;
+}) {
+  return (
+    <details open={open} className="viewer-section group border-border border-t">
+      <summary
+        aria-disabled={open}
+        onClick={(event) => {
+          event.preventDefault();
+          if (!open) onOpen();
+        }}
+        className="text-foreground hover:text-primary flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium transition-colors group-open:cursor-default [&::-webkit-details-marker]:hidden"
+      >
+        {title}
+        <ChevronDown
+          className="text-muted-foreground size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="min-h-0 overflow-hidden">
+        <div className="pb-4">{children}</div>
+      </div>
+    </details>
+  );
+}
+
 /**
- * Collapsible technical HUD sidebar displaying astrometric calibration, exposure settings, optical rig, and detected catalog objects.
+ * Technical sidebar displaying astrometric calibration, exposure settings, optical rig, and detected catalog objects.
  */
 export function ViewerHud({ className }: { readonly className?: string }) {
-  const { photo, isHudOpen, headingLevel, onExploreObject } = useViewer();
+  const { photo, headingLevel, onExploreObject } = useViewer();
   const HeadingTag = headingLevel;
-
-  if (!isHudOpen) {
-    return null;
-  }
+  const SubheadingTag = headingLevel === "h1" ? "h2" : "h3";
 
   const raLabel = formatRightAscension(photo.raDeg);
   const decLabel = formatDeclination(photo.decDeg);
@@ -65,7 +98,15 @@ export function ViewerHud({ className }: { readonly className?: string }) {
       ? `${photo.sensorTempC} °C`
       : null;
 
+  const hasExposure = Boolean(
+    exposureLabel || subframesLabel || photo.isoOrGain || tempLabel || photo.filtersSummary,
+  );
   const equipment = photo.equipment;
+  const [selectedSection, setSelectedSection] = useState<
+    "exposure" | "astrometry" | "equipment" | null
+  >(null);
+  const section = selectedSection ?? (hasExposure ? "exposure" : "astrometry");
+
   const focalRatioLabel = equipment
     ? formatFocalRatio(equipment.focalLengthMm, equipment.apertureMm)
     : null;
@@ -73,48 +114,49 @@ export function ViewerHud({ className }: { readonly className?: string }) {
   const capturedLabel = formatLongDateEs(photo.capturedAt);
   const publishedLabel = formatLongDateEs(photo.publishedAt);
 
-  return (
-    <aside
-      aria-label="Ficha técnica HUD"
-      className={cn(
-        "border-border/80 bg-card/72 flex flex-col gap-6 rounded-2xl border p-5 backdrop-blur-xl sm:p-6",
-        className,
-      )}
-    >
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {photo.primaryObjectLabel && (
-            <Badge className="type-telemetry">{photo.primaryObjectLabel}</Badge>
-          )}
-          {photo.primaryCategory && (
-            <Badge variant="secondary">{getCategoryLabelEs(photo.primaryCategory)}</Badge>
-          )}
-        </div>
+  const category = photo.primaryCategory ? getCategoryLabelEs(photo.primaryCategory) : null;
+  const objectLabel = photo.primaryObjectLabel;
+  const metadata = [
+    objectLabel && !photo.title.includes(objectLabel) ? objectLabel : null,
+    category,
+    capturedLabel ?? (publishedLabel ? `Publicada el ${publishedLabel}` : null),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-        <HeadingTag className="font-display text-foreground type-display text-2xl font-semibold sm:text-3xl">
+  return (
+    <aside aria-label="Ficha técnica" className={cn("min-w-0 wrap-anywhere", className)}>
+      <header className="pb-6">
+        <HeadingTag className="type-display text-foreground text-2xl leading-tight font-medium sm:text-3xl">
           {photo.title}
         </HeadingTag>
-
+        {metadata && <p className="text-primary mt-2 text-[13px]">{metadata}</p>}
         {photo.description && (
-          <p className="text-muted-foreground type-body text-sm">{photo.description}</p>
-        )}
-
-        {(capturedLabel || publishedLabel) && (
-          <p className="text-muted-foreground type-telemetry text-xs">
-            {capturedLabel ? `Capturada el ${capturedLabel}` : `Publicada el ${publishedLabel}`}
-          </p>
+          <p className="text-muted-foreground type-body mt-4 text-sm">{photo.description}</p>
         )}
       </header>
 
-      <section aria-labelledby="hud-astrometry" className="space-y-2">
-        <h2
-          id="hud-astrometry"
-          className="text-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.12em] uppercase"
+      {hasExposure && (
+        <TechnicalSection
+          title="Exposición y captura"
+          open={section === "exposure"}
+          onOpen={() => setSelectedSection("exposure")}
         >
-          <Compass className="text-primary size-4" aria-hidden="true" />
-          <span>Astrometría</span>
-        </h2>
+          <dl>
+            <TelemetryRow label="Integración total" value={exposureLabel} />
+            <TelemetryRow label="Subexposiciones" value={subframesLabel} />
+            <TelemetryRow label="ISO / Ganancia" value={photo.isoOrGain} />
+            <TelemetryRow label="Temperatura sensor" value={tempLabel} />
+            <TelemetryRow label="Filtros" value={photo.filtersSummary} />
+          </dl>
+        </TechnicalSection>
+      )}
 
+      <TechnicalSection
+        title="Astrometría"
+        open={section === "astrometry"}
+        onOpen={() => setSelectedSection("astrometry")}
+      >
         {hasAstrometry ? (
           <dl>
             <TelemetryRow label="Ascensión Recta (RA)" value={raLabel} />
@@ -124,44 +166,18 @@ export function ViewerHud({ className }: { readonly className?: string }) {
             <TelemetryRow label="Orientación" value={orientationLabel} />
           </dl>
         ) : (
-          <p className="text-muted-foreground border-border/70 bg-background/50 rounded-xl border px-3 py-2.5 text-xs">
+          <p className="text-muted-foreground text-sm">
             Sin calibración astrométrica disponible para esta captura.
           </p>
         )}
-      </section>
-
-      {(exposureLabel ||
-        subframesLabel ||
-        photo.isoOrGain ||
-        tempLabel ||
-        photo.filtersSummary) && (
-        <section aria-labelledby="hud-exposure" className="space-y-2">
-          <h2
-            id="hud-exposure"
-            className="text-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.12em] uppercase"
-          >
-            <Aperture className="text-primary size-4" aria-hidden="true" />
-            <span>Exposición y captura</span>
-          </h2>
-          <dl>
-            <TelemetryRow label="Integración total" value={exposureLabel} />
-            <TelemetryRow label="Subexposiciones" value={subframesLabel} />
-            <TelemetryRow label="ISO / Ganancia" value={photo.isoOrGain} />
-            <TelemetryRow label="Temperatura sensor" value={tempLabel} />
-            <TelemetryRow label="Filtros" value={photo.filtersSummary} />
-          </dl>
-        </section>
-      )}
+      </TechnicalSection>
 
       {equipment && (
-        <section aria-labelledby="hud-equipment" className="space-y-2">
-          <h2
-            id="hud-equipment"
-            className="text-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.12em] uppercase"
-          >
-            <Camera className="text-primary size-4" aria-hidden="true" />
-            <span>Equipo óptico</span>
-          </h2>
+        <TechnicalSection
+          title="Equipo óptico"
+          open={section === "equipment"}
+          onOpen={() => setSelectedSection("equipment")}
+        >
           <dl>
             <TelemetryRow label="Perfil" value={equipment.name} />
             <TelemetryRow label="Telescopio" value={equipment.telescope} />
@@ -182,20 +198,16 @@ export function ViewerHud({ className }: { readonly className?: string }) {
               value={equipment.pixelPitchUm ? `${equipment.pixelPitchUm} μm` : null}
             />
           </dl>
-        </section>
+        </TechnicalSection>
       )}
 
       {photo.detectedObjects.length > 0 && (
-        <section aria-labelledby="hud-objects" className="space-y-2.5">
-          <h2
-            id="hud-objects"
-            className="text-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.12em] uppercase"
-          >
-            <Sparkles className="text-primary size-4" aria-hidden="true" />
-            <span>Objetos detectados</span>
-          </h2>
+        <section aria-labelledby="hud-objects" className="border-border border-t pt-4">
+          <SubheadingTag id="hud-objects" className="text-foreground text-sm font-medium">
+            Objetos detectados
+          </SubheadingTag>
 
-          <ul className="space-y-2">
+          <ul className="divide-border mt-1 divide-y">
             {photo.detectedObjects.map((item) => {
               const cat = item.catalogObject;
               const designation = cat?.messier ?? cat?.designation ?? item.rawLabel;
@@ -224,14 +236,14 @@ export function ViewerHud({ className }: { readonly className?: string }) {
                         onExploreObject(designation, targetRealm);
                       }
                     }}
-                    className="border-border/70 bg-background/65 hover:border-primary/55 hover:bg-accent/70 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition-colors outline-none focus-visible:ring-2"
+                    className="group flex items-center justify-between gap-3 py-3 text-xs leading-relaxed"
                   >
                     <div className="min-w-0">
-                      <p className="text-foreground type-telemetry font-medium">
+                      <p className="text-primary group-hover:text-foreground text-[13px] font-medium underline-offset-4 group-hover:underline">
                         {designation}
                         {secondaryName ? ` · ${secondaryName}` : ""}
                       </p>
-                      <p className="text-muted-foreground truncate">
+                      <p className="text-muted-foreground mt-1">
                         {cat
                           ? [
                               cat.objectTypeLabel,
@@ -245,7 +257,11 @@ export function ViewerHud({ className }: { readonly className?: string }) {
                           : "Objeto identificado"}
                       </p>
                     </div>
-                    <span className="text-primary shrink-0 font-medium">Explorar</span>
+                    <span className="sr-only">Explorar</span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="text-muted-foreground group-hover:text-foreground size-4 shrink-0"
+                    />
                   </Link>
                 </li>
               );

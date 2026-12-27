@@ -216,10 +216,10 @@ describe("PhotoGallery", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Proceso de revelado/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Proceso" })).toBeEnabled();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar visor" }));
+    fireEvent.click(screen.getByRole("button", { name: "Volver a la galería" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mockReplaceState).toHaveBeenLastCalledWith(
       null,

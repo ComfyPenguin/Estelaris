@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { ViewerCanvas } from "@/components/viewer/viewer-canvas";
 import { ViewerHud } from "@/components/viewer/viewer-hud";
+import { ViewerMediaStrip } from "@/components/viewer/viewer-media-strip";
 import { ViewerProvider } from "@/components/viewer/viewer-provider";
 import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
 import type { PublishedPhotoDetailDto } from "@/lib/schemas/photos";
@@ -105,6 +106,20 @@ const SAMPLE_DETAIL: PublishedPhotoDetailDto = {
   ],
 };
 
+function swipe(image: HTMLElement, dx: number, dy = 0) {
+  fireEvent.touchStart(image, { touches: [{ clientX: 160, clientY: 220 }] });
+  return fireEvent.touchEnd(image, {
+    touches: [],
+    changedTouches: [{ clientX: 160 + dx, clientY: 220 + dy }],
+  });
+}
+
+function finishFade(element: HTMLElement) {
+  // React listens for the prefixed event in jsdom versions without AnimationEvent.
+  const type = "AnimationEvent" in window ? "animationend" : "webkitAnimationEnd";
+  fireEvent(element, new Event(type, { bubbles: true }));
+}
+
 function renderViewer(
   photo: PublishedPhotoDetailDto = SAMPLE_DETAIL,
   options?: {
@@ -119,6 +134,7 @@ function renderViewer(
         onExploreObject={options?.onExploreObject}
         headingLevel={options?.headingLevel}
       >
+        <ViewerMediaStrip />
         <ViewerCanvas />
         <ViewerHud />
       </ViewerProvider>
@@ -203,51 +219,88 @@ const ORION_GROUP_DETAIL: PublishedPhotoDetailDto = {
   ],
 };
 
+function processFile(extension: "webm" | "mp4" | "webp" | "avif") {
+  const item = ORION_GROUP_DETAIL.media[0]!;
+  const video = extension === "webm" || extension === "mp4";
+  return {
+    ...item,
+    id: extension,
+    url: item.url.replace(/gif$/, extension),
+    mimeType: `${video ? "video" : "image"}/${extension}`,
+    isAnimated: video,
+  };
+}
+
 describe("Detail Viewer (ViewerProvider, ViewerCanvas, ViewerHud)", () => {
-  it("loads high-res web.webp by default, switches to Original, and provides WCAG zoom/pan controls", () => {
+  it("keeps plain scroll free and zooms via click, modifier wheel, or keyboard with a contextual reset pill", () => {
     renderViewer();
+    const image = screen.getByRole("img", { name: SAMPLE_DETAIL.title });
+    const frame = screen.getByRole("region", { name: /Visor/ });
+    expect(image).toHaveAttribute("src", SAMPLE_DETAIL.webVariant!.url);
+    expect(image).toHaveAttribute("fetchpriority", "high");
 
-    const img = screen.getByRole("img", { name: "Galaxia de Andrómeda (M31)" });
-    expect(img).toHaveAttribute(
-      "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/web.webp",
-    );
-    expect(img).toHaveAttribute("fetchpriority", "high");
+    // No zoom controls clutter the resting 1x frame
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /pantalla completa|Acercar|Alejar|Desplazar|Restablecer zoom/,
+      }),
+    ).toBeNull();
 
-    expect(screen.getByText("100 %")).toBeInTheDocument();
-    const zoomIn = screen.getByRole("button", { name: "Acercar" });
-    const reset = screen.getByRole("button", { name: "Restablecer" });
+    // Plain wheel scrolling (down or up) never hijacks navigation scroll
+    expect(fireEvent.wheel(image, { deltaY: 100 })).toBe(true);
+    expect(fireEvent.wheel(image, { deltaY: -100 })).toBe(true);
+    expect(frame).toHaveAttribute("data-zoomed", "false");
 
-    expect(reset).toBeDisabled();
-    fireEvent.click(zoomIn);
-    expect(screen.getByText("150 %")).toBeInTheDocument();
-    expect(reset).toBeEnabled();
+    // Ctrl+wheel (and trackpad pinch) zooms in, switches to full variant, and shows contextual reset pill
+    expect(fireEvent.wheel(image, { deltaY: -100, ctrlKey: true })).toBe(false);
+    expect(image).toHaveAttribute("src", SAMPLE_DETAIL.variants[1]!.url);
+    fireEvent.error(image);
+    expect(image).toHaveAttribute("src", SAMPLE_DETAIL.webVariant!.url);
+    expect(frame).toHaveAttribute("data-zoomed", "true");
+    expect(fireEvent.wheel(image, { deltaY: 100 })).toBe(true);
 
-    // Directional pan buttons appear/enable when zoomed
-    fireEvent.click(screen.getByRole("button", { name: "Desplazar a la derecha" }));
-    fireEvent.click(reset);
-    expect(screen.getByText("100 %")).toBeInTheDocument();
+    const resetButton = screen.getByRole("button", { name: /Restablecer zoom/ });
+    expect(resetButton).toBeVisible();
+    fireEvent.click(resetButton);
+    expect(frame).toHaveAttribute("data-zoomed", "false");
+    expect(screen.queryByRole("button", { name: /Restablecer zoom/ })).toBeNull();
 
-    // Switch quality to Original full variant
-    fireEvent.click(screen.getByRole("button", { name: "Original" }));
-    expect(img).toHaveAttribute(
-      "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/photo-m31/full.png",
-    );
+    // Clicking the photo zooms in inline without opening a lightbox dialog
+    fireEvent.click(image, { clientX: 100, clientY: 100 });
+    expect(frame).toHaveAttribute("data-zoomed", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(frame, { key: "Escape" });
+    expect(frame).toHaveAttribute("data-zoomed", "false");
 
-    // Keyboard zoom shortcut
-    const viewport = screen.getByRole("region", { name: /Visor interactivo/i });
-    fireEvent.keyDown(viewport, { key: "+" });
-    expect(screen.getByText("150 %")).toBeInTheDocument();
-    fireEvent.keyDown(viewport, { key: "0" });
-    expect(screen.getByText("100 %")).toBeInTheDocument();
+    // Keyboard shortcuts remain supported
+    fireEvent.keyDown(frame, { key: "+" });
+    expect(frame).toHaveAttribute("data-zoomed", "true");
+    fireEvent.keyDown(frame, { key: "0" });
+    expect(frame).toHaveAttribute("data-zoomed", "false");
   });
 
-  it("renders astrometry, exposure, optical equipment, detected objects, and toggles HUD", () => {
+  it("renders astrometry, exposure, optical equipment, detected objects, with a persistent technical sheet", () => {
     renderViewer();
 
     expect(screen.getByRole("heading", { name: "Galaxia de Andrómeda (M31)" })).toBeInTheDocument();
-    expect(screen.getByText("00h 42m 44.35s")).toBeInTheDocument();
+    expect(screen.getByText("48 × 300 s")).toBeVisible();
+    const ra = screen.getByText("00h 42m 44.35s");
+    const telescope = screen.getByText("Askar FRA400 Quintuplet");
+    expect(ra).not.toBeVisible();
+    expect(telescope).not.toBeVisible();
+    fireEvent.click(screen.getByText("Astrometría"));
+    expect(ra).toBeVisible();
+    fireEvent.click(screen.getByText("Equipo óptico"));
+    expect(telescope).toBeVisible();
+    expect(ra).not.toBeVisible();
+    expect(screen.getByText("48 × 300 s")).not.toBeVisible();
+    fireEvent.click(screen.getByText("Equipo óptico"));
+    expect(telescope).toBeVisible();
+    fireEvent.click(screen.getByText("Exposición y captura"));
+    expect(telescope).not.toBeVisible();
+    expect(screen.getByText("48 × 300 s")).toBeVisible();
     expect(screen.getByText("+41° 16′ 08″")).toBeInTheDocument();
     expect(screen.getByText("3.1° × 2.1°")).toBeInTheDocument();
     expect(screen.getByText("1.94″/px")).toBeInTheDocument();
@@ -261,10 +314,42 @@ describe("Detail Viewer (ViewerProvider, ViewerCanvas, ViewerHud)", () => {
       "/?escena=cielo-profundo&vista=galeria&q=M31",
     );
 
-    const toggleHud = screen.getByRole("button", { name: "Ocultar ficha HUD" });
-    fireEvent.click(toggleHud);
-    expect(screen.queryByRole("complementary", { name: "Ficha técnica HUD" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Mostrar ficha HUD" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Ficha técnica" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /ficha técnica/i })).toBeNull();
+  });
+
+  it("pinches and pans without swiping views, then resets on selection", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    const frame = screen.getByRole("region", { name: /Visor/ });
+    const image = screen.getByRole("img");
+    const touch = (clientX: number) => ({ clientX, clientY: 100 });
+    fireEvent.touchStart(image, { touches: [touch(100), touch(200)] });
+    fireEvent.touchMove(image, { touches: [touch(50), touch(250)] });
+    fireEvent.touchEnd(image, { touches: [], changedTouches: [touch(50), touch(250)] });
+    expect(frame).toHaveAttribute("data-zoomed", "true");
+    swipe(image, -120);
+    expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    expect(frame).toHaveAttribute("data-zoomed", "false");
+    fireEvent.click(screen.getByRole("img"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps astrometry open when no other section has data", () => {
+    renderViewer({
+      ...SAMPLE_DETAIL,
+      equipment: null,
+      exposureTotalSeconds: null,
+      subframeCount: null,
+      subframeSeconds: null,
+      filtersSummary: null,
+      isoOrGain: null,
+      sensorTempC: null,
+    });
+    expect(screen.queryByText("Exposición y captura")).toBeNull();
+    expect(screen.getByText("Ascensión Recta (RA)")).toBeVisible();
+    fireEvent.click(screen.getByText("Astrometría"));
+    expect(screen.getByText("Ascensión Recta (RA)")).toBeVisible();
   });
 
   it("displays graceful astrometry fallback when capture has no plate solving calibration", () => {
@@ -282,73 +367,243 @@ describe("Detail Viewer (ViewerProvider, ViewerCanvas, ViewerHud)", () => {
     expect(screen.getByText(/Sin calibración astrométrica/i)).toBeInTheDocument();
   });
 
-  it("omits media group strip and slide buttons when capture has only its primary photo", () => {
-    renderViewer(SAMPLE_DETAIL);
-
-    expect(screen.queryByRole("group", { name: "Elementos del grupo de la captura" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Elemento siguiente del grupo" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Elemento anterior del grupo" })).toBeNull();
+  it("omits the selector if there are no companion images", () => {
+    renderViewer();
+    expect(screen.queryByRole("group", { name: "Vistas de la captura" })).toBeNull();
   });
 
-  it("renders group media strip for multi-media captures, switches GIF/annotated slides, pauses GIF, and respects zoom vs slide arrow keys", () => {
+  it("hides the process option and keeps a standalone channel accessible", () => {
+    renderViewer({
+      ...ORION_GROUP_DETAIL,
+      mediaCount: 2,
+      media: [{ ...ORION_GROUP_DETAIL.media[1]!, kind: "channel", title: "Canal H-alfa" }],
+    });
+    expect(screen.queryByRole("button", { name: "Proceso" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    expect(screen.getByRole("img", { name: /Canal H-alfa/ })).toBeVisible();
+  });
+
+  it("shows only photo and process when there is no detail image", () => {
+    renderViewer({
+      ...ORION_GROUP_DETAIL,
+      mediaCount: 2,
+      media: [ORION_GROUP_DETAIL.media[0]!],
+    });
+    const selector = screen.getByRole("group", { name: "Vistas de la captura" });
+    expect(
+      within(selector)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Foto", "Proceso"]);
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(screen.getByRole("button", { name: "Proceso", pressed: true })).toBeVisible();
+    expect(screen.getByRole("img", { name: /Flujo de procesado/ })).toBeVisible();
+  });
+
+  it("selects the photo, annotated image and editing GIF by kind regardless of media order", () => {
     renderViewer(ORION_GROUP_DETAIL);
-
-    const strip = screen.getByRole("group", { name: "Elementos del grupo de la captura" });
-    expect(strip).toBeInTheDocument();
-    expect(screen.getByText("1 / 3")).toBeInTheDocument();
-
-    const processBtn = screen.getByRole("button", { name: /Flujo de procesado/i });
-    const annotatedBtn = screen.getByRole("button", { name: /Estrellas etiquetadas/i });
-    expect(processBtn).toBeInTheDocument();
-    expect(annotatedBtn).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Original" })).toBeInTheDocument();
-
-    // Zoom in first, then switch slide -> resets zoom back to 100 %
-    fireEvent.click(screen.getByRole("button", { name: "Acercar" }));
-    expect(screen.getByText("150 %")).toBeInTheDocument();
-
-    fireEvent.click(processBtn);
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
-    expect(screen.getByText("100 %")).toBeInTheDocument();
-    expect(screen.getByText(/Proceso · GIF · 800 × 1000/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Original" })).toBeNull();
-
-    const canvasImg = screen.getByRole("img", { name: /Flujo de procesado/i });
-    expect(canvasImg).toHaveAttribute(
+    const selector = screen.getByRole("group", { name: "Vistas de la captura" });
+    const buttons = within(selector).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Foto", "Detalles", "Proceso"]);
+    expect(
+      screen.queryByRole("button", { name: /Elemento anterior|Elemento siguiente/ }),
+    ).toBeNull();
+    expect(screen.queryByText("1 / 3")).toBeNull();
+    expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    expect(screen.getByRole("img", { name: /Estrellas etiquetadas/ })).toHaveAttribute(
       "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif",
+      "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-estrellas.png",
     );
-
-    // Pause / resume GIF swaps to static poster thumbUrl
-    const pauseGifBtn = screen.getByRole("button", { name: "Pausar GIF" });
-    fireEvent.click(pauseGifBtn);
-    expect(canvasImg).toHaveAttribute(
+    expect(screen.queryByText("Estrellas etiquetadas")).toBeNull();
+    expect(
+      screen.queryByText("Trapecio de Orión, M43 y estrellas principales del campo."),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(screen.queryByText("Flujo de procesado")).toBeNull();
+    expect(screen.queryByText("Del RAW lineal al apilado y revelado final.")).toBeNull();
+    expect(screen.getByRole("figure")).not.toContainElement(
+      screen.getByRole("button", { name: "Pausar GIF" }),
+    );
+    const gif = "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif";
+    expect(screen.getByRole("img", { name: /Flujo de procesado/ })).toHaveAttribute("src", gif);
+    fireEvent.click(screen.getByRole("button", { name: "Pausar GIF" }));
+    expect(screen.getByRole("img")).toHaveAttribute(
       "src",
       "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso-thumb.png",
     );
     fireEvent.click(screen.getByRole("button", { name: "Reproducir GIF" }));
-    expect(canvasImg).toHaveAttribute(
-      "src",
-      "https://cdn-dev.polaris.andypr.dev/public/photos/demo-m42/media/orion-proceso.gif",
-    );
+    expect(screen.getByRole("img")).toHaveAttribute("src", gif);
+    fireEvent.click(screen.getByRole("button", { name: "Foto" }));
+    expect(screen.getByRole("img")).toHaveAttribute("src", ORION_GROUP_DETAIL.webVariant!.url);
+    expect(screen.queryByRole("button", { name: "Pausar GIF" })).toBeNull();
+  });
 
-    // Click annotated stars slide
-    fireEvent.click(annotatedBtn);
-    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+  it("swipes between the available views without tapping the image or wrapping at the ends", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    for (const [dx, name] of [
+      [100, "Foto"],
+      [-100, "Detalles"],
+      [-100, "Proceso"],
+      [-100, "Proceso"],
+      [100, "Detalles"],
+      [100, "Foto"],
+    ] as const) {
+      expect(swipe(screen.getByRole("img"), dx, 14)).toBe(false);
+      expect(screen.getByRole("button", { name, pressed: true })).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+  });
+
+  it("skips missing views and ignores taps after swipes", () => {
+    renderViewer({ ...ORION_GROUP_DETAIL, mediaCount: 2, media: [ORION_GROUP_DETAIL.media[0]!] });
+    swipe(screen.getByRole("img"), -100);
+    expect(screen.getByRole("button", { name: "Proceso", pressed: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("img"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    swipe(screen.getByRole("img"), 100);
+    expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+  });
+
+  it("offers WebM first and MP4 as an inline fallback without zooming the video", () => {
+    const { container } = renderViewer({
+      ...ORION_GROUP_DETAIL,
+      media: [processFile("mp4"), processFile("webp"), processFile("webm")],
+    });
+    expect(container.querySelector("video")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    const video = container.querySelector("video")!;
+    expect(video).toHaveAttribute("playsinline");
+    expect(video).toHaveAttribute("loop");
+    expect(video.muted).toBe(true);
     expect(
-      screen.getByText("Trapecio de Orión, M43 y estrellas principales del campo."),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Anotada · 800 × 1000/i)).toBeInTheDocument();
+      Array.from(video.querySelectorAll("source"), (source) => [source.type, source.src]),
+    ).toEqual([
+      ["video/webm", processFile("webm").url],
+      ["video/mp4", processFile("mp4").url],
+    ]);
+    fireEvent.loadedData(video);
+    fireEvent.click(video);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fireEvent.wheel(video, { deltaY: -100 })).toBe(true);
+    expect(screen.getByRole("button", { name: "Pausar vídeo" })).toBeVisible();
+    swipe(video, 100);
+    expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+  });
 
-    // ArrowLeft/ArrowRight switches slides at 100 % zoom, and pans when zoomed
-    const viewport = screen.getByRole("region", { name: /Visor interactivo/i });
-    fireEvent.keyDown(viewport, { key: "ArrowLeft" });
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  it("supports MP4 without WebM", () => {
+    const { container } = renderViewer({ ...ORION_GROUP_DETAIL, media: [processFile("mp4")] });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(container.querySelector("video source")).toHaveAttribute("type", "video/mp4");
+  });
 
-    fireEvent.keyDown(viewport, { key: "+" });
-    expect(screen.getByText("150 %")).toBeInTheDocument();
-    fireEvent.keyDown(viewport, { key: "ArrowRight" });
-    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  it("falls back to the process image only after the last video source fails", () => {
+    const { container } = renderViewer({
+      ...ORION_GROUP_DETAIL,
+      media: [processFile("webm"), processFile("mp4"), processFile("webp")],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    const sources = container.querySelectorAll("video source");
+    fireEvent.error(sources[0]!);
+    expect(container.querySelector("video")).toBeInTheDocument();
+    fireEvent.error(sources[1]!);
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByRole("img")).toHaveAttribute("src", processFile("webp").url);
+    expect(screen.queryByRole("button", { name: /vídeo/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Proceso", pressed: true })).toBeVisible();
+  });
+
+  it("does not leave the outgoing photo over a failed video with no still", () => {
+    const { container } = renderViewer({
+      ...ORION_GROUP_DETAIL,
+      media: [{ ...processFile("webm"), thumbUrl: null }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    fireEvent.error(container.querySelector("video source")!);
+    expect(screen.getByText("No se pudo reproducir el vídeo.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Pausar/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Foto" }));
+    expect(screen.getByRole("img", { name: ORION_GROUP_DETAIL.title })).toBeVisible();
+  });
+
+  it("uses AVIF with WebP fallback for process stills", () => {
+    const { container } = renderViewer({
+      ...ORION_GROUP_DETAIL,
+      media: [processFile("webp"), processFile("avif")],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(container.querySelector('picture source[type="image/avif"]')).toHaveAttribute(
+      "srcset",
+      processFile("avif").url,
+    );
+    expect(screen.getByRole("img")).toHaveAttribute("src", processFile("webp").url);
+    expect(screen.queryByRole("button", { name: /Pausar/ })).toBeNull();
+  });
+
+  it.each(["avif", "webp"] as const)("shows a single %s process image", (format) => {
+    renderViewer({ ...ORION_GROUP_DETAIL, media: [processFile(format)] });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(screen.getByRole("img")).toHaveAttribute("src", processFile(format).url);
+  });
+
+  it("leaves vertical scrolling and multi-touch gestures alone", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    const image = screen.getByRole("img");
+    expect(swipe(image, -60, 120)).toBe(true);
+    swipe(image, -20);
+    const finger = { clientX: 180, clientY: 160 };
+    fireEvent.touchStart(image, { touches: [finger] });
+    fireEvent.touchStart(image, { touches: [finger, { clientX: 210, clientY: 150 }] });
+    fireEvent.touchEnd(image, { touches: [], changedTouches: [{ clientX: 20, clientY: 160 }] });
+    fireEvent.touchStart(image, { touches: [finger] });
+    fireEvent.touchCancel(image);
+    fireEvent.touchEnd(image, { touches: [], changedTouches: [{ clientX: 20, clientY: 160 }] });
+    expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+  });
+
+  it("keeps the previous image until the selected view loads and the fade finishes", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    const photo = screen.getByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    const details = screen.getByRole("img", { name: /Estrellas etiquetadas/ });
+    expect(photo).toHaveAttribute("src", ORION_GROUP_DETAIL.webVariant!.url);
+    expect(photo).toHaveAttribute("aria-hidden", "true");
+    expect(photo).toBeInTheDocument();
+    fireEvent.load(details);
+    expect(photo).toBeInTheDocument();
+    finishFade(photo);
+    expect(photo).not.toBeInTheDocument();
+    expect(details).toBeVisible();
+  });
+
+  it("ignores an obsolete image when switching views before it loads", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    const photo = screen.getByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    const details = screen.getByRole("img", { name: /Estrellas etiquetadas/ });
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    expect(details).not.toBeInTheDocument();
+    fireEvent.load(details);
+    expect(photo).toBeInTheDocument();
+    const gif = screen.getByRole("img", { name: /Flujo de procesado/ });
+    fireEvent.load(gif);
+    finishFade(photo);
+    expect(screen.getByRole("img")).toBe(gif);
+    expect(photo).not.toBeInTheDocument();
+  });
+
+  it("keeps the previous frame if an interrupted fade ends while the next image loads", () => {
+    renderViewer(ORION_GROUP_DETAIL);
+    const photo = screen.getByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Detalles" }));
+    fireEvent.load(screen.getByRole("img"));
+    fireEvent.click(screen.getByRole("button", { name: "Proceso" }));
+    finishFade(photo);
+    expect(photo).toBeInTheDocument();
+    fireEvent.load(screen.getByRole("img"));
+    finishFade(photo);
+    expect(photo).not.toBeInTheDocument();
   });
 
   it("invokes onExploreObject callback when provided instead of leaving the page", () => {

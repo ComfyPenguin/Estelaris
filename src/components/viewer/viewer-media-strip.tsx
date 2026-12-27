@@ -1,90 +1,73 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Film, Image as PhotoIcon, ScanSearch, Pause, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useViewer } from "@/components/viewer/viewer-provider";
 import { cn } from "@/lib/utils";
 
-/**
- * Horizontal thumbnail switcher for multi-media capture groups (final photo, processing GIF, annotated stars).
- */
-export function ViewerMediaStrip({ className }: { readonly className?: string }) {
-  const { slides, activeSlideIndex, activeSlide, hasMultipleSlides, selectSlide } = useViewer();
+const views = {
+  photo: { label: "Foto", Icon: PhotoIcon },
+  details: { label: "Detalles", Icon: ScanSearch },
+  process: { label: "Proceso", Icon: Film },
+};
 
-  if (!hasMultipleSlides) {
-    return null;
-  }
+export function ViewerMediaStrip() {
+  const { view, availableViews, selectView, poster, isVideo, isPaused, togglePlayback } =
+    useViewer();
+  if (availableViews.length === 1) return null;
+
+  const activeIndex = availableViews.indexOf(view);
 
   return (
-    <div className={cn("space-y-2.5", className)}>
-      {activeSlide && !activeSlide.isPrimary && activeSlide.caption && (
-        <div className="border-border/70 bg-card/70 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2 text-xs backdrop-blur-xl">
-          <Badge variant="secondary" className="shrink-0">
-            {activeSlide.kindLabel}
-          </Badge>
-          <p className="text-muted-foreground">{activeSlide.caption}</p>
-        </div>
-      )}
-
+    <>
       <div
         role="group"
-        aria-label="Elementos del grupo de la captura"
-        className="flex gap-2.5 overflow-x-auto pb-1"
+        aria-label="Vistas de la captura"
+        className={cn(
+          "border-border bg-background/70 col-start-2 row-start-1 max-w-full min-w-0 justify-self-center rounded-full border p-1",
+          availableViews.length === 2 ? "w-62" : "w-92 min-[680px]:w-[clamp(18rem,39vw,23rem)]",
+        )}
       >
-        {slides.map((slide, index) => {
-          const isActive = index === activeSlideIndex;
-          const previewSrc = slide.thumbUrl ?? slide.url;
-
-          return (
-            <button
-              key={slide.id}
-              type="button"
-              aria-pressed={isActive}
-              aria-label={`${slide.title} (${slide.kindLabel})`}
-              onClick={() => selectSlide(index)}
-              className={cn(
-                "group focus-visible:ring-ring flex shrink-0 items-center gap-2.5 rounded-xl border p-1.5 pr-3 text-left transition-colors outline-none focus-visible:ring-2",
-                isActive
-                  ? "border-primary bg-card/78 ring-primary/45 ring-1 backdrop-blur-md"
-                  : "border-border/70 bg-card/62 hover:border-border hover:bg-accent/70 backdrop-blur-md",
-              )}
-            >
-              <div className="bg-background relative h-12 w-16 shrink-0 overflow-hidden rounded-lg">
-                {previewSrc ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- Pre-optimized R2 CDN thumbnail preview
-                  <img
-                    src={previewSrc}
-                    alt=""
-                    aria-hidden="true"
-                    decoding="async"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="bg-background/60 h-full w-full" aria-hidden="true" />
-                )}
-                {slide.isAnimated && (
-                  <span className="type-telemetry bg-background/85 text-foreground ring-border/70 absolute right-1 bottom-1 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wider uppercase ring-1">
-                    GIF
-                  </span>
-                )}
-              </div>
-
-              <div className="min-w-0">
-                <p
-                  className={cn(
-                    "type-telemetry text-[10px] font-medium tracking-wider uppercase",
-                    isActive ? "text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  {slide.kindLabel}
-                </p>
-                <p className="text-foreground max-w-36 truncate text-xs font-medium">
-                  {slide.title}
-                </p>
-              </div>
-            </button>
-          );
-        })}
+        <div className="relative grid auto-cols-fr grid-flow-col">
+          <span
+            aria-hidden="true"
+            className="bg-primary/15 ring-primary/25 pointer-events-none absolute inset-y-0 left-0 rounded-full ring-1 ring-inset motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{
+              width: `${100 / availableViews.length}%`,
+              transform: `translateX(${activeIndex * 100}%)`,
+            }}
+          />
+          {availableViews.map((id) => {
+            const { label, Icon } = views[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => selectView(id)}
+                className="text-muted-foreground hover:text-foreground aria-pressed:text-foreground @container relative inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1 text-xs font-medium transition-colors duration-150 focus-visible:-outline-offset-2 sm:gap-2 sm:text-[13px]"
+              >
+                <Icon className="hidden size-4 shrink-0 @min-[5rem]:block" aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      {(isVideo || poster) && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="col-start-3 row-start-1 min-h-11 min-w-11 justify-self-end rounded-full"
+          onClick={togglePlayback}
+        >
+          {isPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+          <span className="sr-only min-[680px]:not-sr-only">
+            {isPaused ? "Reproducir" : "Pausar"} {isVideo ? "vídeo" : "GIF"}
+          </span>
+        </Button>
+      )}
+    </>
   );
 }

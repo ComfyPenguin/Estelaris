@@ -1,15 +1,14 @@
 "use client";
 
-import type { Route } from "next";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ExternalLink, Layers, Loader2, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ViewerProvider } from "@/components/viewer/viewer-provider";
-import { ViewerWorkspace } from "@/components/viewer/viewer-workspace";
+import { ViewerSkeleton } from "@/components/viewer/viewer-skeleton";
+import { ViewerMediaStrip } from "@/components/viewer/viewer-media-strip";
+import { ViewerHeader, ViewerWorkspace } from "@/components/viewer/viewer-workspace";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import type { CelestialCategoryId } from "@/lib/observatory/catalog-preview";
 import type {
@@ -21,7 +20,6 @@ import type {
 export interface CaptureDetailModalProps {
   readonly slug: string | null;
   readonly previewPhoto: PublishedPhotoCardDto | null;
-  readonly realm: CelestialCategoryId;
   readonly onClose: () => void;
   readonly onExploreObject?: (query: string, realm: CelestialCategoryId) => void;
 }
@@ -47,7 +45,6 @@ function buildFallbackDetail(preview: PublishedPhotoCardDto): PublishedPhotoDeta
 interface CaptureDetailDialogProps {
   readonly slug: string;
   readonly previewPhoto: PublishedPhotoCardDto | null;
-  readonly realm: CelestialCategoryId;
   readonly onClose: () => void;
   readonly onExploreObject?: (query: string, realm: CelestialCategoryId) => void;
 }
@@ -55,7 +52,6 @@ interface CaptureDetailDialogProps {
 function CaptureDetailDialog({
   slug,
   previewPhoto,
-  realm,
   onClose,
   onExploreObject,
 }: CaptureDetailDialogProps) {
@@ -102,6 +98,7 @@ function CaptureDetailDialog({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (event.target instanceof Element && event.target.closest('[data-zoomed="true"]')) return;
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
@@ -122,10 +119,57 @@ function CaptureDetailDialog({
   );
 
   const activePhoto = detailForSlug ?? fallbackDetail;
-  const groupItemCount = activePhoto?.mediaCount ?? previewPhoto?.mediaCount ?? 1;
-  const directHref = `/capturas/${slug}?desde=${realm}` as Route;
   const dialogLabel =
     detailForSlug?.title ?? previewPhoto?.title ?? "Vista ampliada de captura astronómica";
+
+  const header = (
+    <>
+      <ViewerHeader
+        back={
+          <>
+            <Button
+              ref={closeButtonRef}
+              type="button"
+              variant="ghost"
+              onClick={onClose}
+              className="min-h-11 min-w-11 rounded-full px-2 text-[13px] transition-colors"
+            >
+              <ArrowLeft aria-hidden="true" />
+              <span className="max-[680px]:group-has-[[role=group]]/header:sr-only">
+                Volver a la galería
+              </span>
+            </Button>
+            {isLoadingDetail && activePhoto && (
+              <span role="status" aria-label="Cargando ficha">
+                <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+              </span>
+            )}
+          </>
+        }
+      >
+        {activePhoto && <ViewerMediaStrip />}
+      </ViewerHeader>
+      {hasError && (
+        <div
+          role="alert"
+          className="border-border flex flex-wrap items-center justify-between gap-3 border-y py-3 text-sm"
+        >
+          <p className="text-foreground">No se pudo cargar el detalle de la captura.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setHasError(false);
+              setRetryNonce((prev) => prev + 1);
+            }}
+          >
+            Reintentar
+          </Button>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <motion.div
@@ -145,7 +189,7 @@ function CaptureDetailDialog({
           onClose();
         }
       }}
-      className="bg-background/68 fixed inset-0 z-50 overflow-y-auto backdrop-blur-lg"
+      className="bg-background/95 fixed inset-0 z-50 overflow-y-auto overscroll-contain backdrop-blur-lg"
     >
       <motion.div
         initial={reducedMotion ? false : { opacity: 0, scale: 0.945, y: 12 }}
@@ -161,81 +205,8 @@ function CaptureDetailDialog({
             onClose();
           }
         }}
-        className="mx-auto max-w-[1440px] space-y-5 px-4 pt-6 pb-14 sm:px-8 sm:pt-8"
+        className="mx-auto max-w-[1440px] space-y-4 px-4 pt-2 pb-8 sm:px-8 sm:pt-4"
       >
-        <div className="border-border/75 bg-card/70 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 backdrop-blur-xl">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onClose}
-              className="rounded-full"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>Volver a la galería</span>
-            </Button>
-
-            {groupItemCount > 1 && (
-              <Badge variant="secondary" className="type-telemetry gap-1.5">
-                <Layers className="size-3" aria-hidden="true" />
-                <span>{`Grupo · ${groupItemCount} elementos`}</span>
-              </Badge>
-            )}
-
-            {isLoadingDetail && activePhoto && (
-              <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                <span>Cargando telemetría y medios…</span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href={directHref}
-              className="border-border/75 bg-background/60 text-primary hover:border-primary/50 hover:text-foreground focus-visible:ring-ring inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium backdrop-blur-md transition-colors outline-none focus-visible:ring-2"
-            >
-              <span>Enlace directo</span>
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </Link>
-
-            <Button
-              ref={closeButtonRef}
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Cerrar visor"
-              onClick={onClose}
-              className="rounded-full"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-
-        {hasError && (
-          <div
-            role="alert"
-            className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm"
-          >
-            <p className="text-foreground">
-              No se pudo cargar la ficha técnica ni los medios del grupo de esta captura.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setHasError(false);
-                setRetryNonce((prev) => prev + 1);
-              }}
-            >
-              Reintentar
-            </Button>
-          </div>
-        )}
-
         {activePhoto ? (
           <ViewerProvider
             key={activePhoto.id}
@@ -243,18 +214,19 @@ function CaptureDetailDialog({
             headingLevel="h2"
             onExploreObject={onExploreObject}
           >
+            {header}
             <ViewerWorkspace />
           </ViewerProvider>
-        ) : isLoadingDetail ? (
-          <div
-            aria-busy="true"
-            aria-label="Cargando ficha de la captura"
-            className="grid grid-cols-1 gap-6 lg:grid-cols-12"
-          >
-            <div className="border-border/60 bg-card/60 h-[62dvh] min-h-[380px] animate-pulse rounded-2xl border lg:col-span-8" />
-            <div className="border-border/60 bg-card/60 h-[62dvh] min-h-[380px] animate-pulse rounded-2xl border lg:col-span-4" />
-          </div>
-        ) : null}
+        ) : (
+          <>
+            {header}
+            {isLoadingDetail && (
+              <div aria-busy="true" aria-label="Cargando ficha de la captura">
+                <ViewerSkeleton />
+              </div>
+            )}
+          </>
+        )}
       </motion.div>
     </motion.div>
   );
@@ -276,7 +248,6 @@ function useIsClient(): boolean {
 export function CaptureDetailModal({
   slug,
   previewPhoto,
-  realm,
   onClose,
   onExploreObject,
 }: CaptureDetailModalProps) {
@@ -292,7 +263,6 @@ export function CaptureDetailModal({
           key={slug}
           slug={slug}
           previewPhoto={previewPhoto}
-          realm={realm}
           onClose={onClose}
           onExploreObject={onExploreObject}
         />

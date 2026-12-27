@@ -582,7 +582,6 @@ export function PhotoGallery({
       <CaptureDetailModal
         slug={selectedCaptureSlug}
         previewPhoto={activePreviewForSlug}
-        realm={realm}
         onClose={handleCloseModal}
         onExploreObject={handleExploreObject}
       />

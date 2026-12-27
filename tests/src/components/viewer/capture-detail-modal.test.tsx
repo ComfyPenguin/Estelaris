@@ -140,7 +140,6 @@ describe("CaptureDetailModal", () => {
           <CaptureDetailModal
             slug="nebulosa-orion-m42"
             previewPhoto={PREVIEW_PHOTO}
-            realm="cielo-profundo"
             onClose={onClose}
           />
         </LiveAnnouncerProvider>,
@@ -148,22 +147,23 @@ describe("CaptureDetailModal", () => {
 
       const dialog = screen.getByRole("dialog", { name: /Gran Nebulosa de Orión/i });
       expect(dialog).toHaveAttribute("aria-modal", "true");
-      expect(screen.getByText(/Grupo · 3 elementos/i)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /Enlace directo/i })).toHaveAttribute(
-        "href",
-        "/capturas/nebulosa-orion-m42?desde=cielo-profundo",
-      );
+      expect(screen.getByRole("status", { name: "Cargando ficha" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Vistas de la captura" })).toBeNull();
+      expect(screen.queryByRole("link", { name: /Enlace directo/i })).toBeNull();
 
       await waitFor(() => {
         expect(screen.getByText("Askar FRA400")).toBeInTheDocument();
       });
 
+      expect(screen.queryByRole("status", { name: "Cargando ficha" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Foto", pressed: true })).toBeVisible();
+      expect(screen.getByRole("button", { name: /Volver a la galería/i })).toHaveFocus();
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/photos/nebulosa-orion-m42",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
-      expect(screen.getByRole("button", { name: /Proceso de revelado/i })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Estrellas etiquetadas/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Proceso" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Detalles" })).toBeInTheDocument();
 
       fireEvent.keyDown(window, { key: "Escape" });
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -171,6 +171,28 @@ describe("CaptureDetailModal", () => {
     } finally {
       window.removeEventListener("keydown", onParentEscape);
     }
+  });
+
+  it("resets zoom before closing the gallery on Escape", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ photo: FULL_DETAIL })));
+    const onClose = vi.fn();
+    render(
+      <CaptureDetailModal
+        slug={PREVIEW_PHOTO.slug}
+        previewPhoto={PREVIEW_PHOTO}
+        onClose={onClose}
+      />,
+    );
+    await screen.findByRole("button", { name: "Proceso" });
+    const frame = screen.getByRole("region", { name: /Visor/ });
+    fireEvent.keyDown(frame, { key: "+" });
+    expect(frame).toHaveAttribute("data-zoomed", "true");
+    fireEvent.keyDown(frame, { key: "Escape" });
+    expect(frame).toHaveAttribute("data-zoomed", "false");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: /pantalla completa/i })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("handles fetch failure with a Retry button", async () => {
@@ -185,7 +207,6 @@ describe("CaptureDetailModal", () => {
         <CaptureDetailModal
           slug="nebulosa-orion-m42"
           previewPhoto={PREVIEW_PHOTO}
-          realm="cielo-profundo"
           onClose={vi.fn()}
         />
       </LiveAnnouncerProvider>,
@@ -213,7 +234,6 @@ describe("CaptureDetailModal", () => {
           <CaptureDetailModal
             slug="nebulosa-orion-m42"
             previewPhoto={PREVIEW_PHOTO}
-            realm="cielo-profundo"
             onClose={vi.fn()}
           />
         </div>

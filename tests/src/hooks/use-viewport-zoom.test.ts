@@ -3,6 +3,26 @@ import { describe, expect, it } from "vitest";
 import { useViewportZoom } from "@/hooks/use-viewport-zoom";
 
 describe("useViewportZoom", () => {
+  it("bounds panning to the fitted image and resets on a new view", () => {
+    const { result, rerender } = renderHook(
+      (view: string) =>
+        useViewportZoom({
+          resetKey: view,
+          viewportSize: { width: 800, height: 600, contentWidth: 300, contentHeight: 600 },
+        }),
+      { initialProps: "photo" },
+    );
+    act(() => {
+      result.current.zoomAtPoint(2, 600, 300);
+      result.current.panBy(300, 400);
+    });
+    expect(result.current.x).toBe(0);
+    expect(result.current.y).toBe(300);
+    rerender("details");
+    expect(result.current.scale).toBe(1);
+    expect(result.current.y).toBe(0);
+  });
+
   it("starts at 1x centered and exposes initial flags", () => {
     const { result } = renderHook(() => useViewportZoom());
 

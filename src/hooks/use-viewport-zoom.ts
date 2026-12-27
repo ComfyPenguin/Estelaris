@@ -5,9 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export interface ViewportSize {
   readonly width: number;
   readonly height: number;
+  readonly contentWidth?: number;
+  readonly contentHeight?: number;
 }
 
 export interface UseViewportZoomOptions {
+  readonly resetKey?: string;
   readonly minScale?: number;
   readonly maxScale?: number;
   readonly step?: number;
@@ -36,8 +39,8 @@ function computeMaxOffsets(scale: number, size: ViewportSize): { maxX: number; m
   }
   if (size.width > 0 && size.height > 0) {
     return {
-      maxX: (size.width * (scale - 1)) / 2,
-      maxY: (size.height * (scale - 1)) / 2,
+      maxX: Math.max(0, ((size.contentWidth ?? size.width) * scale - size.width) / 2),
+      maxY: Math.max(0, ((size.contentHeight ?? size.height) * scale - size.height) / 2),
     };
   }
   return {
@@ -82,6 +85,12 @@ export function useViewportZoom(options: UseViewportZoomOptions = {}) {
     x: 0,
     y: 0,
   });
+
+  const [resetKey, setResetKey] = useState(options.resetKey);
+  if (resetKey !== options.resetKey) {
+    setResetKey(options.resetKey);
+    setTransform({ scale: minScale, x: 0, y: 0 });
+  }
 
   const viewportSizeRef = useRef<ViewportSize>(options.viewportSize ?? { width: 0, height: 0 });
 

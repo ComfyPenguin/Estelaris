@@ -1,483 +1,269 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  PanelRightClose,
-  PanelRightOpen,
-  Pause,
-  Play,
-  RotateCcw,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
-import { ViewerMediaStrip } from "@/components/viewer/viewer-media-strip";
+import { RotateCcw } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useViewer } from "@/components/viewer/viewer-provider";
-import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { useViewerGestures } from "@/hooks/use-viewer-gestures";
+import { getPhotoMediaKindLabelEs } from "@/lib/schemas/photos";
 import { cn } from "@/lib/utils";
 
-const PAN_STEP_PX = 96;
+interface Frame {
+  view: ReturnType<typeof useViewer>["view"];
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  videoType?: string;
+  alternate?: string;
+  poster?: string;
+}
 
-/**
- * Interactive high-resolution capture viewport with pointer/wheel zoom and WCAG 2.2 single-pointer/keyboard controls.
- */
-export function ViewerCanvas({ className }: { readonly className?: string }) {
-  const reducedMotion = useReducedMotion();
-  const {
-    photo,
-    activeVariant,
-    hasFullVariant,
-    quality,
-    setQuality,
-    slides,
-    activeSlideIndex,
-    activeSlide,
-    hasMultipleSlides,
-    nextSlide,
-    prevSlide,
-    isGifPaused,
-    toggleGifPaused,
-    isHudOpen,
-    toggleHud,
-    zoom,
-    handleZoomIn,
-    handleZoomOut,
-    handleResetZoom,
-  } = useViewer();
-
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const dragStateRef = useRef<{
-    pointerId: number;
-    lastX: number;
-    lastY: number;
-  } | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-
-  const {
-    scale,
-    x,
-    y,
-    zoomPercent,
-    isZoomed,
-    canZoomIn,
-    canZoomOut,
-    setViewportSize,
-    zoomAtPoint,
-    panBy,
-    toggleDoubleZoom,
-  } = zoom;
+function MediaLayer({
+  frame,
+  previous,
+  fading,
+  onReady,
+  onError,
+  onFinish,
+}: {
+  frame: Frame;
+  previous?: boolean;
+  fading?: boolean;
+  onReady?: () => void;
+  onError?: () => void;
+  onFinish?: () => void;
+}) {
+  const { isPaused, pausePlayback, onVideoError } = useViewer();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const { src, alt, width, height, videoType, alternate, poster } = frame;
 
   useEffect(() => {
-    const node = viewportRef.current;
-    if (!node) return undefined;
+    const video = videoRef.current;
+    if (!video) return;
+    if (previous || isPaused) {
+      if (!video.paused) video.pause();
+    } else if (video.paused && video.readyState >= 2) {
+      void video.play().catch(pausePlayback);
+    }
+  }, [previous, isPaused, pausePlayback]);
 
-    const measure = () => {
-      const rect = node.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setViewportSize({ width: rect.width, height: rect.height });
-      }
-    };
+  const attributes = {
+    width,
+    height,
+    "aria-hidden": previous,
+    className: cn(
+      "size-full object-contain",
+      previous && "bg-background pointer-events-none absolute inset-0",
+      fading && "animate-[viewer-fade-out_240ms_ease-out_forwards]",
+    ),
+    onAnimationEnd: fading ? onFinish : undefined,
+  };
 
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [setViewportSize]);
-
-  useEffect(() => {
-    const node = viewportRef.current;
-    if (!node) return undefined;
-
-    const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !isZoomed && event.deltaY > 0) {
-        return;
-      }
-      event.preventDefault();
-      const rect = node.getBoundingClientRect();
-      const pointX = event.clientX - rect.left;
-      const pointY = event.clientY - rect.top;
-      const stepDelta = event.deltaY < 0 ? 0.35 : -0.35;
-      zoomAtPoint(scale + stepDelta, pointX, pointY, {
-        width: rect.width,
-        height: rect.height,
-      });
-    };
-
-    node.addEventListener("wheel", handleWheel, { passive: false });
-    return () => node.removeEventListener("wheel", handleWheel);
-  }, [isZoomed, scale, zoomAtPoint]);
-
-  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
-    if (!isZoomed || event.button !== 0) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    dragStateRef.current = {
-      pointerId: event.pointerId,
-      lastX: event.clientX,
-      lastY: event.clientY,
-    };
-    setIsDragging(true);
+  if (videoType) {
+    return (
+      <video
+        {...attributes}
+        ref={videoRef}
+        aria-label={alt}
+        muted
+        loop
+        playsInline
+        autoPlay={!isPaused && !previous}
+        preload="auto"
+        poster={poster}
+        onLoadedData={onReady}
+        onError={(event) => {
+          if (!previous && event.target === event.currentTarget) onVideoError();
+        }}
+      >
+        <source
+          src={src}
+          type={videoType}
+          onError={previous || alternate ? undefined : onVideoError}
+        />
+        {alternate && (
+          <source src={alternate} type="video/mp4" onError={previous ? undefined : onVideoError} />
+        )}
+      </video>
+    );
   }
 
-  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.lastX;
-    const dy = event.clientY - drag.lastY;
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    panBy(dx, dy);
-  }
-
-  function handlePointerUp(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    dragStateRef.current = null;
-    setIsDragging(false);
-  }
-
-  function handleDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect) {
-      toggleDoubleZoom();
-      return;
-    }
-    toggleDoubleZoom(event.clientX - rect.left, event.clientY - rect.top, {
-      width: rect.width,
-      height: rect.height,
-    });
-  }
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "+" || event.key === "=") {
-      event.preventDefault();
-      handleZoomIn();
-      return;
-    }
-    if (event.key === "-" || event.key === "_") {
-      event.preventDefault();
-      handleZoomOut();
-      return;
-    }
-    if (event.key === "0") {
-      event.preventDefault();
-      handleResetZoom();
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      panBy(0, PAN_STEP_PX);
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      panBy(0, -PAN_STEP_PX);
-      return;
-    }
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      if (isZoomed) {
-        panBy(PAN_STEP_PX, 0);
-      } else if (hasMultipleSlides) {
-        prevSlide();
-      }
-      return;
-    }
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      if (isZoomed) {
-        panBy(-PAN_STEP_PX, 0);
-      } else if (hasMultipleSlides) {
-        nextSlide();
-      }
-    }
-  }
-
-  const isPrimarySlide = activeSlide?.isPrimary ?? true;
-  const displaySrc = isPrimarySlide
-    ? (activeVariant?.url ?? "")
-    : isGifPaused && activeSlide?.thumbUrl
-      ? activeSlide.thumbUrl
-      : (activeSlide?.url ?? "");
-  const displayAlt = isPrimarySlide ? photo.title : `${photo.title} — ${activeSlide?.title ?? ""}`;
-  const displayWidth = activeSlide?.width ?? activeVariant?.width ?? 2400;
-  const displayHeight = activeSlide?.height ?? activeVariant?.height ?? 1600;
-  const badgeDims =
-    displayWidth && displayHeight && (activeSlide?.width || activeVariant?.width)
-      ? ` · ${displayWidth} × ${displayHeight}`
-      : "";
-  const topLeftBadgeLabel = isPrimarySlide
-    ? `${quality === "full" && hasFullVariant ? "Original" : "Web optimizada"}${badgeDims}`
-    : `${activeSlide?.kindLabel ?? "Extra"}${activeSlide?.isAnimated ? " · GIF" : ""}${badgeDims}`;
-  const canPauseGif = Boolean(
-    activeSlide?.isAnimated && activeSlide.thumbUrl && activeSlide.thumbUrl !== activeSlide.url,
+  const image = (
+    // eslint-disable-next-line @next/next/no-img-element -- Pre-optimized R2 media
+    <img
+      {...attributes}
+      src={src}
+      alt={previous ? "" : alt}
+      fetchPriority="high"
+      draggable={false}
+      onLoad={onReady}
+      onError={onError}
+    />
   );
+  return alternate ? (
+    <picture className="contents">
+      <source srcSet={alternate} type="image/avif" />
+      {image}
+    </picture>
+  ) : (
+    image
+  );
+}
+
+function ViewerMedia({ frame, onError }: { frame: Frame; onError?: () => void }) {
+  const reducedMotion = useReducedMotion();
+  const [visible, setVisible] = useState(frame);
+  const [fadingTo, setFadingTo] = useState<string | null>(null);
+  const changingView = visible.view !== frame.view;
+
+  if (fadingTo !== null && fadingTo !== frame.src) setFadingTo(null);
+
+  function finish() {
+    setVisible(frame);
+    setFadingTo(null);
+  }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <>
+      <MediaLayer
+        key={frame.view}
+        frame={frame}
+        onReady={() => {
+          if (!changingView && visible.src === frame.src) return;
+          if (reducedMotion || !changingView) finish();
+          else setFadingTo(frame.src);
+        }}
+        onError={onError ?? finish}
+      />
+      {changingView && (
+        <MediaLayer
+          key={visible.view}
+          frame={visible}
+          previous
+          fading={fadingTo === frame.src}
+          onFinish={finish}
+        />
+      )}
+    </>
+  );
+}
+
+export function ViewerCanvas({ className }: { readonly className?: string }) {
+  const helpId = useId();
+  const {
+    photo,
+    view,
+    availableViews,
+    media,
+    selectView,
+    poster,
+    isPaused,
+    isVideo,
+    alternate,
+    videoUnavailable,
+  } = useViewer();
+  const [originalFailed, setOriginalFailed] = useState(false);
+  const full = photo.variants.find((variant) => variant.kind === "full");
+  const primary =
+    photo.webVariant ??
+    photo.variants.find((variant) => variant.kind === "web") ??
+    full ??
+    photo.thumbVariant ??
+    photo.variants.find((variant) => variant.kind === "thumb");
+  const displayWidth = primary?.width ?? 2400;
+  const displayHeight = primary?.height ?? 1600;
+  const width = media?.width ?? displayWidth;
+  const height = media?.height ?? displayHeight;
+  const zoomable = !isVideo && !videoUnavailable && !media?.isAnimated;
+  const { handlers, isZoomed, isAnimating, scale, reset, transform } = useViewerGestures(
+    view,
+    zoomable,
+    width / height,
+    (step) => {
+      const next = availableViews[availableViews.indexOf(view) + step];
+      if (next) selectView(next);
+    },
+  );
+  const zoomLabel = `${Number(scale.toFixed(1))}×`;
+  const title = media && (media.title?.trim() || getPhotoMediaKindLabelEs(media.kind));
+  const alt = title ? `${photo.title} — ${title}` : photo.title;
+  const useOriginal = !media && isZoomed && !originalFailed && full && full.url !== primary?.url;
+  const src = useOriginal
+    ? full.url
+    : !isVideo && poster && isPaused
+      ? poster
+      : (media?.url ?? primary?.url);
+
+  return (
+    <figure className={cn("min-w-0", className)}>
       <div
-        ref={viewportRef}
+        {...handlers}
         role="region"
-        aria-label={`Visor interactivo de ${photo.title}`}
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
-        onDoubleClick={handleDoubleClick}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        style={{ touchAction: isZoomed ? "none" : "pan-y" }}
+        tabIndex={zoomable ? 0 : undefined}
+        aria-label={`Visor de ${photo.title}`}
+        aria-describedby={zoomable ? helpId : undefined}
+        data-zoomed={isZoomed}
+        style={{ aspectRatio: `${displayWidth} / ${displayHeight}` }}
         className={cn(
-          "border-border/80 focus-visible:ring-ring bg-background/82 relative flex h-[56dvh] min-h-[380px] w-full items-center justify-center overflow-hidden rounded-2xl border backdrop-blur-md select-none focus-visible:ring-2 focus-visible:outline-none",
-          hasMultipleSlides ? "lg:h-[60dvh]" : "lg:h-[70dvh]",
-          isZoomed ? (isDragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
+          "relative flex max-h-[62svh] min-h-48 w-full items-center justify-center overflow-hidden rounded-lg bg-black/30 select-none focus-visible:-outline-offset-2 lg:max-h-[max(20rem,calc(100svh-var(--viewer-header-height,5rem)-1.5rem))] lg:min-h-[min(55svh,32rem)]",
+          isZoomed
+            ? "cursor-grab touch-none active:cursor-grabbing"
+            : zoomable
+              ? "cursor-zoom-in touch-pan-y"
+              : "[touch-action:pan-y_pinch-zoom]",
         )}
       >
-        {displaySrc ? (
-          // eslint-disable-next-line @next/next/no-img-element -- Interactive high-res R2 CDN viewport using direct CSS transform
-          <img
-            src={displaySrc}
-            alt={displayAlt}
-            width={displayWidth}
-            height={displayHeight}
-            fetchPriority="high"
-            draggable={false}
-            style={{
-              transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
-              transition:
-                isDragging || reducedMotion
-                  ? "none"
-                  : "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
-            }}
-            className="h-full w-full object-contain will-change-transform"
-          />
+        {videoUnavailable ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            No se pudo reproducir el vídeo.
+          </p>
+        ) : src ? (
+          <div
+            className={cn(
+              "relative size-full",
+              zoomable && "will-change-transform",
+              isAnimating &&
+                "motion-safe:transition-transform motion-safe:duration-240 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]",
+            )}
+            style={{ transform }}
+          >
+            <ViewerMedia
+              frame={{
+                src,
+                alt,
+                view,
+                width,
+                height,
+                videoType: isVideo ? media?.mimeType : undefined,
+                alternate: alternate?.url,
+                poster: poster ?? undefined,
+              }}
+              onError={useOriginal ? () => setOriginalFailed(true) : undefined}
+            />
+          </div>
         ) : (
           <p className="text-muted-foreground text-sm">Imagen de alta resolución no disponible.</p>
         )}
-
-        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
-          <span className="border-border/75 bg-card/68 text-muted-foreground type-telemetry rounded-full border px-3 py-1 text-xs backdrop-blur-xl">
-            {topLeftBadgeLabel}
-          </span>
-        </div>
-
-        {hasMultipleSlides && (
-          <>
-            <div className="pointer-events-none absolute top-3 right-3">
-              <span className="border-border/75 bg-card/68 text-foreground type-telemetry rounded-full border px-3 py-1 text-xs backdrop-blur-xl">
-                {activeSlideIndex + 1} / {slides.length}
-              </span>
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Elemento anterior del grupo"
-              onPointerDown={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                prevSlide();
-              }}
-              className="border-border/75 bg-card/68 hover:bg-accent absolute top-1/2 left-3 z-10 -translate-y-1/2 rounded-full backdrop-blur-xl"
-            >
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Elemento siguiente del grupo"
-              onPointerDown={(event) => event.stopPropagation()}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                nextSlide();
-              }}
-              className="border-border/75 bg-card/68 hover:bg-accent absolute top-1/2 right-3 z-10 -translate-y-1/2 rounded-full backdrop-blur-xl"
-            >
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </Button>
-          </>
+        {isZoomed && (
+          <button
+            type="button"
+            onClick={reset}
+            aria-label={`Restablecer zoom (${zoomLabel})`}
+            className="border-border/70 bg-background/80 text-foreground hover:bg-background/95 absolute right-3 bottom-3 z-10 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium backdrop-blur-md transition-colors focus-visible:-outline-offset-2 motion-safe:animate-[viewer-pill-in_180ms_cubic-bezier(0.22,1,0.36,1)]"
+          >
+            <span className="type-telemetry tabular-nums">{zoomLabel}</span>
+            <RotateCcw className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Restablecer</span>
+          </button>
         )}
       </div>
-
-      <ViewerMediaStrip />
-
-      <div
-        role="toolbar"
-        aria-label="Controles del visor de astrofotografía"
-        className="border-border/80 bg-card/74 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 backdrop-blur-xl"
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Alejar"
-            disabled={!canZoomOut}
-            onClick={handleZoomOut}
-          >
-            <ZoomOut className="size-4" aria-hidden="true" />
-          </Button>
-          <span
-            aria-live="off"
-            className="text-foreground type-telemetry min-w-14 text-center text-xs font-medium"
-          >
-            {zoomPercent} %
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Acercar"
-            disabled={!canZoomIn}
-            onClick={handleZoomIn}
-          >
-            <ZoomIn className="size-4" aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="Restablecer"
-            disabled={!isZoomed}
-            onClick={handleResetZoom}
-            className="ml-1"
-          >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Restablecer</span>
-          </Button>
-        </div>
-
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label="Desplazamiento de encuadre"
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Desplazar a la izquierda"
-            disabled={!isZoomed}
-            onClick={() => panBy(PAN_STEP_PX, 0)}
-          >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Desplazar arriba"
-            disabled={!isZoomed}
-            onClick={() => panBy(0, PAN_STEP_PX)}
-          >
-            <ArrowUp className="size-4" aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Desplazar abajo"
-            disabled={!isZoomed}
-            onClick={() => panBy(0, -PAN_STEP_PX)}
-          >
-            <ArrowDown className="size-4" aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Desplazar a la derecha"
-            disabled={!isZoomed}
-            onClick={() => panBy(-PAN_STEP_PX, 0)}
-          >
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canPauseGif && (
-            <Button type="button" variant="outline" size="sm" onClick={toggleGifPaused}>
-              {isGifPaused ? (
-                <>
-                  <Play className="size-3.5" aria-hidden="true" />
-                  <span>Reproducir GIF</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="size-3.5" aria-hidden="true" />
-                  <span>Pausar GIF</span>
-                </>
-              )}
-            </Button>
-          )}
-
-          {isPrimarySlide && hasFullVariant && (
-            <div
-              role="group"
-              aria-label="Calidad de imagen"
-              className="border-border/70 bg-background/70 inline-flex rounded-lg border p-0.5"
-            >
-              <button
-                type="button"
-                aria-pressed={quality === "web"}
-                onClick={() => setQuality("web")}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  quality === "web"
-                    ? "bg-primary text-primary-foreground font-semibold"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Web
-              </button>
-              <button
-                type="button"
-                aria-pressed={quality === "full"}
-                onClick={() => setQuality("full")}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  quality === "full"
-                    ? "bg-primary text-primary-foreground font-semibold"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Original
-              </button>
-            </div>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-expanded={isHudOpen}
-            onClick={toggleHud}
-          >
-            {isHudOpen ? (
-              <>
-                <PanelRightClose className="size-4" aria-hidden="true" />
-                <span>Ocultar ficha HUD</span>
-              </>
-            ) : (
-              <>
-                <PanelRightOpen className="size-4" aria-hidden="true" />
-                <span>Mostrar ficha HUD</span>
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-    </div>
+      {zoomable && (
+        <span id={helpId} className="sr-only">
+          Haz clic, usa Ctrl o Cmd con la rueda, pellizca con dos dedos o pulsa + y − para ampliar.
+          Arrastra o usa las flechas para desplazarte. Pulsa 0 o Escape para restablecer.
+        </span>
+      )}
+    </figure>
   );
 }

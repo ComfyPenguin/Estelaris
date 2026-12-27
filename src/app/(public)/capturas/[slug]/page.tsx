@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PublicFooter } from "@/components/layout/public-footer";
 import { ViewerProvider } from "@/components/viewer/viewer-provider";
-import { ViewerWorkspace } from "@/components/viewer/viewer-workspace";
+import { ViewerMediaStrip } from "@/components/viewer/viewer-media-strip";
+import { ViewerHeader, ViewerWorkspace } from "@/components/viewer/viewer-workspace";
 import { slugSchema } from "@/lib/schemas/photos";
 import { getPublishedPhotoDetail } from "@/server/data/photos";
 
@@ -84,20 +85,27 @@ export default async function CaptureDetailPage({ params, searchParams }: Captur
       <main
         id="contenido-principal"
         tabIndex={-1}
-        className="min-h-[calc(100dvh-5rem)] outline-none"
+        className="min-h-[calc(100dvh-5rem)] outline-none [--viewer-header-height:8.5rem]"
       >
-        <div className="mx-auto max-w-7xl space-y-5 px-4 pt-20 pb-16 sm:px-8 sm:pt-24">
-          <nav aria-label="Ruta de navegación">
-            <Link
-              href={backHref}
-              className="text-primary hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-md py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
+        <div className="mx-auto max-w-7xl space-y-3 px-4 pt-19 pb-12 sm:px-8">
+          <ViewerProvider key={photo.id} photo={photo}>
+            <ViewerHeader
+              back={
+                <nav aria-label="Ruta de navegación">
+                  <Link
+                    href={backHref}
+                    className="text-primary hover:text-foreground hover:bg-accent inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-[13px] font-medium transition-colors"
+                  >
+                    <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="max-md:group-has-[[role=group]]/header:sr-only">
+                      {backLabel}
+                    </span>
+                  </Link>
+                </nav>
+              }
             >
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              <span>{backLabel}</span>
-            </Link>
-          </nav>
-
-          <ViewerProvider photo={photo}>
+              <ViewerMediaStrip />
+            </ViewerHeader>
             <ViewerWorkspace />
           </ViewerProvider>
         </div>

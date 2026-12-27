@@ -1,6 +1,5 @@
 import type { Route } from "next";
 import Link from "next/link";
-import { Telescope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function CaptureNotFoundPage() {
@@ -10,10 +9,9 @@ export default function CaptureNotFoundPage() {
       tabIndex={-1}
       className="flex min-h-dvh items-center justify-center px-4 pt-20 pb-16 outline-none sm:px-8"
     >
-      <div className="border-border/80 bg-card/85 flex max-w-lg flex-col items-center gap-5 rounded-2xl border px-6 py-12 text-center">
-        <Telescope className="text-primary size-9" aria-hidden="true" />
+      <div className="flex max-w-md flex-col items-center gap-6 text-center">
         <div className="space-y-2">
-          <h1 className="font-display text-foreground type-display text-2xl font-semibold sm:text-3xl">
+          <h1 className="text-foreground type-display text-2xl font-medium sm:text-3xl">
             Captura no encontrada
           </h1>
           <p className="text-muted-foreground type-body text-sm">
@@ -26,7 +24,7 @@ export default function CaptureNotFoundPage() {
           <Button asChild>
             <Link href={"/?escena=cielo-profundo&vista=galeria" as Route}>Explorar galería</Link>
           </Button>
-          <Button asChild variant="outline">
+          <Button asChild variant="ghost">
             <Link href="/">Volver al observatorio</Link>
           </Button>
         </div>
